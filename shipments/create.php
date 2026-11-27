@@ -1,6 +1,7 @@
 <?php
 
 require_once "../config/database.php";
+require_once "../includes/layout.php";
 
 $message = "";
 
@@ -57,7 +58,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     );
 
 
-    if ($stmt->execute()) {
+    if (try_execute($stmt)) {
 
         $shipmentId =
             $conn->insert_id;
@@ -65,6 +66,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         header(
             "Location: details.php?id="
             . $shipmentId
+            . "&created=1"
         );
 
         exit;
@@ -72,125 +74,83 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     } else {
 
         $message =
-            "Unable to create shipment.";
+            "The shipment wasn't created. Check the supplier, store, and arrival date, then try again.";
 
     }
 
 }
 
-?>
-<!DOCTYPE html>
-<html>
 
-<head>
-    <title>Create Shipment</title>
-</head>
-
-<body>
-
-<h1>Create Shipment</h1>
-
-<?php
-
-if ($message != "") {
-    echo "<p>" .
-         htmlspecialchars($message) .
-         "</p>";
-}
+render_header("Plan shipment", "shipments");
 
 ?>
 
-<form method="POST">
+<header class="page-head">
+    <div>
+        <a class="crumb" href="view.php">Shipments</a>
+        <h1>Plan shipment</h1>
+        <p class="page-head__sub">Set where it's going and when. You'll add products on the next screen.</p>
+    </div>
+</header>
 
-<label>Supplier:</label>
-<br>
+<?php render_flash($message, false); ?>
 
-<select name="supplier_id" required>
+<div class="form-layout form-layout--single">
 
-<option value="">
-Select Supplier
-</option>
+    <section class="panel">
+        <form class="form panel__body" method="POST">
 
-<?php while ($supplier = $suppliers->fetch_assoc()) { ?>
+            <div class="form-row">
 
-<option value="<?php echo $supplier["supplier_id"]; ?>">
+                <div class="field">
+                    <label for="supplier_id">Supplier</label>
+                    <select class="select" id="supplier_id" name="supplier_id" required>
+                        <option value="">Choose a supplier</option>
+                        <?php while ($supplier = $suppliers->fetch_assoc()) { ?>
+                            <option value="<?php echo (int) $supplier["supplier_id"]; ?>">
+                                <?php echo e($supplier["supplier_name"]); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                    <span class="field__hint">Only active suppliers are listed.</span>
+                </div>
 
-<?php
-echo htmlspecialchars(
-    $supplier["supplier_name"]
-);
-?>
+                <div class="field">
+                    <label for="store_id">Destination store</label>
+                    <select class="select" id="store_id" name="store_id" required>
+                        <option value="">Choose a store</option>
+                        <?php while ($store = $stores->fetch_assoc()) { ?>
+                            <option value="<?php echo (int) $store["store_id"]; ?>">
+                                <?php echo e($store["store_name"]); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </div>
 
-</option>
+            </div>
 
-<?php } ?>
+            <div class="form-row">
 
-</select>
+                <div class="field">
+                    <label for="planned_date">Planned arrival</label>
+                    <input class="input" type="date" id="planned_date" name="planned_date" required>
+                </div>
 
-<br><br>
+                <div class="field">
+                    <label for="tracking_number">Tracking number <span class="optional">(optional)</span></label>
+                    <input class="input" type="text" id="tracking_number" name="tracking_number">
+                </div>
 
+            </div>
 
-<label>Destination Store:</label>
-<br>
+            <div class="form-actions">
+                <button class="btn" type="submit">Plan shipment</button>
+                <a class="btn btn--ghost" href="view.php">Cancel</a>
+            </div>
 
-<select name="store_id" required>
+        </form>
+    </section>
 
-<option value="">
-Select Store
-</option>
+</div>
 
-<?php while ($store = $stores->fetch_assoc()) { ?>
-
-<option value="<?php echo $store["store_id"]; ?>">
-
-<?php
-echo htmlspecialchars(
-    $store["store_name"]
-);
-?>
-
-</option>
-
-<?php } ?>
-
-</select>
-
-
-<br><br>
-
-
-<label>Planned Arrival Date:</label>
-
-<br>
-
-<input
-    type="date"
-    name="planned_date"
-    required
->
-
-
-<br><br>
-
-
-<label>Tracking Number:</label>
-
-<br>
-
-<input
-    type="text"
-    name="tracking_number"
->
-
-
-<br><br>
-
-<button type="submit">
-Create Shipment
-</button>
-
-</form>
-
-</body>
-
-</html>
+<?php render_footer(); ?>

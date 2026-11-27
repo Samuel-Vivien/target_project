@@ -1,12 +1,15 @@
 <?php
 
 /**
- * Delete the product identified by GET id and redirect after a successful execution.
+ * Delete the product identified by GET id and redirect back to the list.
  *
- * This endpoint performs the deletion when requested; it renders no confirmation form.
+ * This endpoint performs the deletion when requested; the list page asks
+ * for confirmation first. Products on past orders or shipments are
+ * protected by foreign keys, so the delete fails and the list says why.
  */
 
 require_once "../config/database.php";
+require_once "../includes/layout.php";
 
 
 // Require an ID parameter before attempting the delete.
@@ -32,22 +35,14 @@ $stmt->bind_param(
 );
 
 
-if ($stmt->execute()) {
-
-    // Redirect before any response body is emitted and stop further processing.
-    header(
-        "Location: view.php"
-    );
-
-    exit;
-
-} else {
-
-    echo "Error deleting product.";
-
-}
-
+$deleted = try_execute($stmt);
 
 $stmt->close();
 
-?>
+
+// Redirect before any response body is emitted and stop further processing.
+header(
+    "Location: view.php?" . ($deleted ? "deleted=1" : "error=in_use")
+);
+
+exit;

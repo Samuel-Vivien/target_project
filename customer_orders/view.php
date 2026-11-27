@@ -5,8 +5,9 @@
  */
 
 require_once "../config/database.php";
+require_once "../includes/layout.php";
 
-// Resolve customer/store names for each order and show recent orders first.
+// Resolve customer/store names and summarize line items for each order.
 $sql = "
     SELECT
         orders.order_id,
@@ -18,7 +19,10 @@ $sql = "
 
         orders.order_date,
         orders.status,
-        orders.total_amount
+        orders.total_amount,
+
+        COALESCE(SUM(order_items.quantity), 0) AS units,
+        GROUP_CONCAT(products.product_name ORDER BY products.product_name SEPARATOR ', ') AS items
 
     FROM orders
 
@@ -30,112 +34,88 @@ $sql = "
         ON orders.store_id =
            stores.store_id
 
+    LEFT JOIN order_items
+        ON order_items.order_id = orders.order_id
+
+    LEFT JOIN products
+        ON products.product_id = order_items.product_id
+
+    GROUP BY
+        orders.order_id,
+        customers.first_name,
+        customers.last_name,
+        stores.store_name,
+        orders.order_date,
+        orders.status,
+        orders.total_amount
+
     ORDER BY
         orders.order_date DESC
 ";
 
 $result = $conn->query($sql);
 
+
+render_header("Orders", "orders");
+
 ?>
 
-<!DOCTYPE html>
-<html>
+<header class="page-head">
+    <div>
+        <h1>Orders</h1>
+        <p class="page-head__sub">Newest first. Each order takes its units out of the store's inventory.</p>
+    </div>
 
-<head>
-    <title>Orders</title>
-</head>
+    <div class="page-head__actions">
+        <a class="btn" href="create.php">Create order</a>
+    </div>
+</header>
 
-<body>
+<section class="panel">
 
-<h1>Orders</h1>
+    <?php if ($result->num_rows === 0) { ?>
 
-<a href="create.php">
-    Create New Order
-</a>
+        <div class="empty">
+            <strong>No orders yet.</strong>
+            <a href="create.php">Create the first order</a>.
+        </div>
 
-<br><br>
+    <?php } else { ?>
 
-<table border="1">
-
-    <tr>
-        <th>Order #</th>
-        <th>Customer</th>
-        <th>Store</th>
-        <th>Date</th>
-        <th>Status</th>
-        <th>Total</th>
-    </tr>
-
-    <?php /* Escape database text at output so it is displayed as text rather than markup. */
-    while ($row = $result->fetch_assoc()) { ?>
-
-        <tr>
-
-            <td>
-                <?php echo $row["order_id"]; ?>
-            </td>
-
-            <td>
-
-                <?php
-
-                echo htmlspecialchars(
-                    $row["first_name"] .
-                    " " .
-                    $row["last_name"]
-                );
-
-                ?>
-
-            </td>
-
-            <td>
-                <?php
-                echo htmlspecialchars(
-                    $row["store_name"]
-                );
-                ?>
-            </td>
-
-            <td>
-                <?php
-                echo htmlspecialchars(
-                    $row["order_date"]
-                );
-                ?>
-            </td>
-
-            <td>
-                <?php
-                echo htmlspecialchars(
-                    $row["status"]
-                );
-                ?>
-            </td>
-
-            <td>
-
-                $<?php
-                echo number_format(
-                    $row["total_amount"],
-                    2
-                );
-                ?>
-
-            </td>
-
-        </tr>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th class="tight">Order</th>
+                        <th>Customer</th>
+                        <th>Items</th>
+                        <th>Store</th>
+                        <th>Placed</th>
+                        <th>Status</th>
+                        <th class="num">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php while ($row = $result->fetch_assoc()) { ?>
+                        <tr>
+                            <td class="id tight">#<?php echo (int) $row["order_id"]; ?></td>
+                            <td class="cell-main"><?php echo e($row["first_name"] . " " . $row["last_name"]); ?></td>
+                            <td>
+                                <?php echo e($row["items"]); ?>
+                                <span class="cell-sub"><?php echo (int) $row["units"]; ?> <?php echo (int) $row["units"] === 1 ? "unit" : "units"; ?></span>
+                            </td>
+                            <td><?php echo e($row["store_name"]); ?></td>
+                            <td><?php echo e(nice_date($row["order_date"], true)); ?></td>
+                            <td><span class="pill pill--received"><?php echo e($row["status"]); ?></span></td>
+                            <td class="num cell-main"><?php echo money($row["total_amount"]); ?></td>
+                        </tr>
+                    <?php } ?>
+                </tbody>
+            </table>
+        </div>
 
     <?php } ?>
 
-</table>
+</section>
 
-<br>
-
-<a href="../index.php">
-    Back to Home
-</a>
-
-</body>
-
-</html>
+<?php render_footer(); ?>

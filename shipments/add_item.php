@@ -1,8 +1,10 @@
 <?php
 
 require_once "../config/database.php";
+require_once "../includes/layout.php";
 
 $message = "";
+$ok = false;
 
 
 /*
@@ -24,6 +26,9 @@ $stmt = $conn->prepare(
     "SELECT
         shipments.shipment_id,
         shipments.supplier_id,
+        shipments.store_id,
+        shipments.planned_date,
+        shipments.status,
         suppliers.supplier_name,
         stores.store_name
 
@@ -60,37 +65,6 @@ if (!$shipment) {
 
 
 /*
-Get products supplied by this supplier
-*/
-$stmt = $conn->prepare(
-    "SELECT
-        products.product_id,
-        products.product_name,
-        supplier_products.unit_cost
-
-     FROM supplier_products
-
-     JOIN products
-        ON supplier_products.product_id =
-           products.product_id
-
-     WHERE supplier_products.supplier_id = ?
-
-     ORDER BY products.product_name"
-);
-
-$stmt->bind_param(
-    "i",
-    $shipment["supplier_id"]
-);
-
-$stmt->execute();
-
-$products =
-    $stmt->get_result();
-
-
-/*
 Process form
 */
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
@@ -104,7 +78,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if ($quantity <= 0) {
 
         $message =
-            "Quantity must be greater than zero.";
+            "Enter a quantity of 1 or more.";
 
     } else {
 
@@ -138,7 +112,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         if (!$supplierProduct) {
 
             $message =
-                "This supplier does not supply that product.";
+                "This supplier doesn't sell that product. Choose one from the list.";
 
         } else {
 
@@ -169,15 +143,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             );
 
 
-            if ($insertStmt->execute()) {
+            if (try_execute($insertStmt)) {
 
+                $ok = true;
                 $message =
-                    "Product added to shipment successfully!";
+                    "Added " . $quantity . " units to shipment #" . $shipmentId . ".";
 
             } else {
 
                 $message =
-                    "Unable to add product. It may already exist in this shipment.";
+                    "That product is already on this shipment. Choose a different product.";
 
             }
 
@@ -186,142 +161,181 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 }
 
+
+/*
+Get products supplied by this supplier, with what is already on this
+shipment and what the destination store has on hand.
+Loaded after the POST so a newly added product shows as already added.
+*/
+$stmt = $conn->prepare(
+    "SELECT
+        products.product_id,
+        products.product_name,
+        supplier_products.unit_cost,
+        shipment_items.quantity_planned,
+        inventory.quantity AS on_hand
+
+     FROM supplier_products
+
+     JOIN products
+        ON supplier_products.product_id =
+           products.product_id
+
+     LEFT JOIN shipment_items
+        ON shipment_items.shipment_id = ?
+       AND shipment_items.product_id = products.product_id
+
+     LEFT JOIN inventory
+        ON inventory.store_id = ?
+       AND inventory.product_id = products.product_id
+
+     WHERE supplier_products.supplier_id = ?
+
+     ORDER BY products.product_name"
+);
+
+$stmt->bind_param(
+    "iii",
+    $shipmentId,
+    $shipment["store_id"],
+    $shipment["supplier_id"]
+);
+
+$stmt->execute();
+
+$products =
+    $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+
+$stmt->close();
+
+$available = array_filter($products, fn ($p) => $p["quantity_planned"] === null);
+
+
+render_header("Add product to shipment", "shipments");
+
 ?>
-<!DOCTYPE html>
 
-<html>
+<header class="page-head">
+    <div>
+        <a class="crumb" href="details.php?id=<?php echo $shipmentId; ?>">Shipment #<?php echo $shipmentId; ?></a>
+        <h1>Add product to shipment</h1>
+        <p class="page-head__sub">Cost is copied from the supplier's current price when you add the product.</p>
+    </div>
+</header>
 
-<head>
-    <title>Add Shipment Item</title>
-</head>
+<?php render_flash($message, $ok); ?>
 
-<body>
+<div class="form-layout">
 
-<h1>Add Product to Shipment</h1>
+    <div class="stack">
 
-<p>
-    <strong>Shipment:</strong>
-    #<?php echo $shipment["shipment_id"]; ?>
-</p>
+        <section class="panel">
 
-<p>
-    <strong>Supplier:</strong>
+            <?php if (!$available) { ?>
 
-    <?php
-    echo htmlspecialchars(
-        $shipment["supplier_name"]
-    );
-    ?>
-</p>
+                <div class="empty">
+                    <strong>Every product from <?php echo e($shipment["supplier_name"]); ?> is already on this shipment.</strong>
+                    <a href="details.php?id=<?php echo $shipmentId; ?>">Review the shipment</a>.
+                </div>
 
-<p>
-    <strong>Destination:</strong>
+            <?php } else { ?>
 
-    <?php
-    echo htmlspecialchars(
-        $shipment["store_name"]
-    );
-    ?>
-</p>
+                <form class="form panel__body" method="POST">
 
+                    <div class="field">
+                        <label for="product_id">Product</label>
+                        <select class="select" id="product_id" name="product_id" required>
+                            <option value="">Choose a product</option>
+                            <?php foreach ($available as $product) { ?>
+                                <option value="<?php echo (int) $product["product_id"]; ?>">
+                                    <?php echo e($product["product_name"]); ?> (cost <?php echo money($product["unit_cost"]); ?>)
+                                </option>
+                            <?php } ?>
+                        </select>
+                    </div>
 
-<?php
+                    <div class="field">
+                        <label for="quantity">Units to ship</label>
+                        <input class="input" style="max-width:160px" type="number" id="quantity" name="quantity" min="1" required>
+                    </div>
 
-if (!empty($message)) {
+                    <div class="form-actions">
+                        <button class="btn" type="submit">Add to shipment</button>
+                        <a class="btn btn--ghost" href="details.php?id=<?php echo $shipmentId; ?>">Done</a>
+                    </div>
 
-    echo "<p>" .
-         htmlspecialchars($message) .
-         "</p>";
-}
+                </form>
 
-?>
+            <?php } ?>
 
+        </section>
 
-<form method="POST">
+        <section class="panel">
+            <div class="panel__head">
+                <h2>What this supplier sells</h2>
+                <p>Stock shown for <?php echo e($shipment["store_name"]); ?></p>
+            </div>
 
-    <label>Product:</label>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th class="num">Unit cost</th>
+                            <th>On hand at store</th>
+                            <th class="num">On this shipment</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($products as $product) { ?>
+                            <tr>
+                                <td class="cell-main"><?php echo e($product["product_name"]); ?></td>
+                                <td class="num"><?php echo money($product["unit_cost"]); ?></td>
+                                <td>
+                                    <?php if ($product["on_hand"] === null) { ?>
+                                        <span class="muted">Not stocked here</span>
+                                    <?php } else { ?>
+                                        <span class="qty">
+                                            <span class="qty__num"><?php echo (int) $product["on_hand"]; ?></span>
+                                            <?php echo stock_gauge((int) $product["on_hand"]); ?>
+                                        </span>
+                                    <?php } ?>
+                                </td>
+                                <td class="num">
+                                    <?php echo $product["quantity_planned"] === null ? '<span class="muted">None</span>' : number_format($product["quantity_planned"]) . " units"; ?>
+                                </td>
+                            </tr>
+                        <?php } ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
-    <br>
+    </div>
 
-    <select
-        name="product_id"
-        required
-    >
+    <aside class="panel">
+        <div class="panel__body">
+            <dl class="facts-list">
+                <div>
+                    <dt>Shipment</dt>
+                    <dd>#<?php echo (int) $shipment["shipment_id"]; ?></dd>
+                </div>
+                <div>
+                    <dt>Supplier</dt>
+                    <dd><?php echo e($shipment["supplier_name"]); ?></dd>
+                </div>
+                <div>
+                    <dt>Destination</dt>
+                    <dd><?php echo e($shipment["store_name"]); ?></dd>
+                </div>
+                <div>
+                    <dt>Planned arrival</dt>
+                    <dd><?php echo e(nice_date($shipment["planned_date"])); ?></dd>
+                </div>
+            </dl>
+        </div>
+    </aside>
 
-        <option value="">
-            Select Product
-        </option>
+</div>
 
-
-        <?php
-        while (
-            $product =
-            $products->fetch_assoc()
-        ) {
-        ?>
-
-            <option
-                value="<?php
-                echo $product["product_id"];
-                ?>"
-            >
-
-                <?php
-
-                echo htmlspecialchars(
-                    $product["product_name"]
-                );
-
-                echo " - Cost: $";
-
-                echo number_format(
-                    $product["unit_cost"],
-                    2
-                );
-
-                ?>
-
-            </option>
-
-        <?php } ?>
-
-    </select>
-
-
-    <br><br>
-
-
-    <label>
-        Quantity Planned:
-    </label>
-
-    <br>
-
-    <input
-        type="number"
-        name="quantity"
-        min="1"
-        required
-    >
-
-
-    <br><br>
-
-
-    <button type="submit">
-        Add to Shipment
-    </button>
-
-</form>
-
-
-<br>
-
-<a href="details.php?id=<?php echo $shipmentId; ?>">
-    Back to Shipment
-</a>
-
-
-</body>
-
-</html>
+<?php render_footer(); ?>

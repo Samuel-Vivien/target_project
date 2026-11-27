@@ -1,105 +1,160 @@
 <?php
 
 /**
- * List products with category names, prices, and edit/delete links.
+ * List products with category names, prices, stock coverage, and edit/delete links.
+ *
+ * Optional GET filter: category (category_id).
  */
 
 require_once "../config/database.php";
+require_once "../includes/layout.php";
 
-// Resolve the category label for each product in the listing.
-$sql = "
-    SELECT
+
+$categoryFilter = intval($_GET["category"] ?? 0);
+
+
+$categories = $conn->query(
+    "SELECT category_id, category_name
+     FROM categories
+     ORDER BY category_name"
+);
+
+
+// Resolve the category label and sum stock across stores for each product.
+$stmt = $conn->prepare(
+    "SELECT
         products.product_id,
         products.product_name,
+        products.description,
+        categories.category_name,
+        products.price,
+        COUNT(inventory.inventory_id) AS store_count,
+        COALESCE(SUM(inventory.quantity), 0) AS units
+     FROM products
+     JOIN categories
+        ON products.category_id = categories.category_id
+     LEFT JOIN inventory
+        ON inventory.product_id = products.product_id
+     WHERE (? = 0 OR products.category_id = ?)
+     GROUP BY
+        products.product_id,
+        products.product_name,
+        products.description,
         categories.category_name,
         products.price
-    FROM products
-    JOIN categories
-        ON products.category_id = categories.category_id
-";
+     ORDER BY products.product_name"
+);
 
-$result = $conn->query($sql);
+$stmt->bind_param("ii", $categoryFilter, $categoryFilter);
+
+$stmt->execute();
+
+$result = $stmt->get_result();
+
+
+// delete.php redirects back here with the outcome.
+$message = "";
+$ok = false;
+
+if (isset($_GET["deleted"])) {
+    $ok = true;
+    $message = "Product deleted.";
+} elseif (($_GET["error"] ?? "") === "in_use") {
+    $message = "This product can't be deleted because it appears on past orders or shipments.";
+}
+
+
+render_header("Products", "products");
 
 ?>
 
-<!DOCTYPE html>
-<html>
+<header class="page-head">
+    <div>
+        <h1>Products</h1>
+        <p class="page-head__sub">The catalog every store sells from.</p>
+    </div>
 
-<head>
-    <title>Products</title>
-</head>
+    <div class="page-head__actions">
+        <a class="btn" href="add.php">Add product</a>
+    </div>
+</header>
 
-<body>
+<?php render_flash($message, $ok); ?>
 
-<tr>
-    <th>ID</th>
-    <th>Product</th>
-    <th>Category</th>
-    <th>Price</th>
-    <th>Actions</th>
-</tr>
+<section class="panel">
 
-<h1>Products</h1>
+    <nav class="filters" aria-label="Filter by category">
+        <div class="chips">
+            <a class="chip<?php echo $categoryFilter === 0 ? " is-active" : ""; ?>" href="view.php">All</a>
+            <?php while ($category = $categories->fetch_assoc()) { ?>
+                <a
+                    class="chip<?php echo $categoryFilter === (int) $category["category_id"] ? " is-active" : ""; ?>"
+                    href="view.php?category=<?php echo (int) $category["category_id"]; ?>"
+                ><?php echo e($category["category_name"]); ?></a>
+            <?php } ?>
+        </div>
+    </nav>
 
-<a href="add.php">Add New Product</a>
+    <?php if ($result->num_rows === 0) { ?>
 
-<br><br>
+        <div class="empty">
+            <strong>No products in this category.</strong>
+            <a href="add.php">Add a product</a> or choose another category.
+        </div>
 
-<table border="1">
+    <?php } else { ?>
 
-    <tr>
-        <th>ID</th>
-        <th>Product</th>
-        <th>Category</th>
-        <th>Price</th>
-    </tr>
-
-    <?php /* Escape database text at output so it is displayed as text rather than markup. */
-    while ($row = $result->fetch_assoc()) { ?>
-
-        <tr>
-
-            <td>
-                <?php echo $row["product_id"]; ?>
-            </td>
-
-            <td>
-                <?php echo htmlspecialchars($row["product_name"]); ?>
-            </td>
-
-            <td>
-                <?php echo htmlspecialchars($row["category_name"]); ?>
-            </td>
-
-            <td>
-                $<?php echo number_format($row["price"], 2); ?>
-            </td>
-
-            <td>
-                <a href="edit.php?id=<?php echo $row["product_id"]; ?>">
-                    Edit
-                </a>
-                
-                |
-                
-                <a href="delete.php?id=<?php echo $row["product_id"]; ?>"
-                   onclick="return confirm('Are you sure you want to delete this product?');"
-                    >
-                    Delete
-                </a>
-            </td>
-
-        </tr>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th class="tight">ID</th>
+                        <th>Product</th>
+                        <th>Category</th>
+                        <th class="num">Price</th>
+                        <th>Stocked at</th>
+                        <th class="num">Units, all stores</th>
+                        <th class="tight"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php while ($row = $result->fetch_assoc()) { ?>
+                        <tr>
+                            <td class="id tight">#<?php echo (int) $row["product_id"]; ?></td>
+                            <td>
+                                <span class="cell-main"><?php echo e($row["product_name"]); ?></span>
+                                <?php if (!empty($row["description"])) { ?>
+                                    <span class="cell-sub"><?php echo e($row["description"]); ?></span>
+                                <?php } ?>
+                            </td>
+                            <td><?php echo e($row["category_name"]); ?></td>
+                            <td class="num"><?php echo money($row["price"]); ?></td>
+                            <td>
+                                <?php if ((int) $row["store_count"] === 0) { ?>
+                                    <span class="muted">No stores</span>
+                                <?php } else { ?>
+                                    <?php echo (int) $row["store_count"]; ?> <?php echo (int) $row["store_count"] === 1 ? "store" : "stores"; ?>
+                                <?php } ?>
+                            </td>
+                            <td class="num"><?php echo number_format($row["units"]); ?></td>
+                            <td class="tight">
+                                <div class="actions">
+                                    <a class="link-action" href="edit.php?id=<?php echo (int) $row["product_id"]; ?>">Edit</a>
+                                    <a
+                                        class="link-action link-action--danger"
+                                        href="delete.php?id=<?php echo (int) $row["product_id"]; ?>"
+                                        onclick="return confirm('Delete <?php echo e(addslashes($row["product_name"])); ?>? This also removes its inventory at every store.');"
+                                    >Delete</a>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php } ?>
+                </tbody>
+            </table>
+        </div>
 
     <?php } ?>
 
-</table>
+</section>
 
-<br>
-
-<a href="../index.php">
-    Back to Home
-</a>
-
-</body>
-</html>
+<?php render_footer(); ?>
