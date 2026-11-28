@@ -7,6 +7,16 @@
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
+-- Complete application setup: tables, indexes, foreign keys, and sample data.
+-- Import this file once into an EMPTY database selected in phpMyAdmin, or run:
+--   mysql -u root target_mock < target_mock_XAMPP.sql
+-- Create the empty target_mock database first if it does not exist.
+-- No schema.sql or seed.sql import is required.
+-- This file intentionally has no CREATE DATABASE or USE statement so tests
+-- can import it into a disposable database without touching target_mock.
+-- Stop on the first import error. DDL statements implicitly commit in MariaDB;
+-- the transaction below does not make the entire setup atomic.
+
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
 SET time_zone = "+00:00";
@@ -315,7 +325,7 @@ CREATE TABLE `users` (
   `district_id` int(11) DEFAULT NULL,
   `active` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `users`

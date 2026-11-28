@@ -1,6 +1,7 @@
 """Run against disposable MariaDB databases; never writes to target_mock.
 
 Requires XAMPP PHP/MySQL and Python 3. Run: python tests/integration.py
+The only SQL fixture is target_mock_XAMPP.sql (schema and sample data together).
 """
 from pathlib import Path
 import http.cookiejar
@@ -19,7 +20,6 @@ ROOT = Path(__file__).resolve().parents[1]
 PHP = os.environ.get("PHP_BIN", r"C:\xampp\php\php.exe")
 MYSQL = os.environ.get("MYSQL_BIN", r"C:\xampp\mysql\bin\mysql.exe")
 DB = "target_integration_" + uuid.uuid4().hex[:12]
-DUMP_DB = DB + "_dump"
 
 
 def sql(statement, database=None):
@@ -74,21 +74,28 @@ class Client:
 
 server = None
 try:
-    schema = (ROOT / "schema.sql").read_text().replace("target_mock", DB)
-    sql(schema)
-    sql((ROOT / "seed.sql").read_text().replace("USE target_mock;", "USE " + DB + ";"))
-    sql("CREATE DATABASE " + DUMP_DB)
-    sql((ROOT / "target_mock_XAMPP.sql").read_text(), DUMP_DB)
+    dump = (ROOT / "target_mock_XAMPP.sql").read_text(encoding="utf-8")
+    # Keep this fixture database-neutral; never redirect an import to the working DB.
+    check(not re.search(r"^\s*(?:USE\b|(?:CREATE|DROP|ALTER)\s+DATABASE\b)", dump, re.I | re.M),
+          "SQL fixture must not select or manage databases")
+    sql("CREATE DATABASE " + DB + " CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")
+    sql(dump, DB)
 
-    # Compare actual server metadata, including nullability, defaults, and relationships.
-    for table, columns, predicate in [
-        ("COLUMNS", "TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,COLUMN_DEFAULT,EXTRA", "TABLE_SCHEMA"),
-        ("STATISTICS", "TABLE_NAME,INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,COLUMN_NAME", "TABLE_SCHEMA"),
-        ("REFERENTIAL_CONSTRAINTS", "TABLE_NAME,CONSTRAINT_NAME,REFERENCED_TABLE_NAME,UPDATE_RULE,DELETE_RULE", "CONSTRAINT_SCHEMA"),
-    ]:
-        query = f"SELECT {columns} FROM information_schema.{table} WHERE {predicate} = '%s' ORDER BY 1,2,3,4"
-        check(sql(query % DB) == sql(query % DUMP_DB), "Schema mismatch: " + table)
-    print("PASS: schema.sql matches the XAMPP dump's columns, indexes, and foreign keys")
+    expected_tables = {
+        "categories", "customers", "districts", "inventory", "orders", "order_items",
+        "products", "shipments", "shipment_items", "stores", "suppliers", "supplier_products", "users"
+    }
+    check(set(sql("SHOW TABLES", DB).splitlines()) == expected_tables, "Incomplete SQL fixture")
+    check(sql(f"SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='{DB}' AND ENGINE='InnoDB'") == "13",
+          "All application tables must support transactions and foreign keys")
+    for table, columns in [("inventory", "store_id,product_id"), ("shipment_items", "shipment_id,product_id")]:
+        indexes = sql(f"SELECT GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS "
+                      f"WHERE TABLE_SCHEMA='{DB}' AND TABLE_NAME='{table}' AND NON_UNIQUE=0 GROUP BY INDEX_NAME")
+        check(columns in indexes.splitlines(), "Missing unique item index: " + table)
+    check(sql(f"SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='{DB}' AND TABLE_NAME='users'") == "2",
+          "Manager assignment foreign keys missing")
+    check(sql("SELECT COUNT(*) FROM users", DB) == "5", "Manager sample accounts missing")
+    print("PASS: standalone XAMPP import, transactional tables, unique item indexes, and manager accounts")
 
     hashed = subprocess.check_output([PHP, "-r", "echo password_hash('Integration-only-123!', PASSWORD_DEFAULT);"], text=True)
     sql("UPDATE users SET password_hash = '" + hashed + "'", DB)
@@ -240,6 +247,6 @@ finally:
         server.terminate()
         server.wait(timeout=10)
     # Names are generated here; the working target_mock database is never dropped.
-    for database in [DB, DUMP_DB]:
-        check(re.fullmatch(r"target_integration_[a-f0-9]{12}(_dump)?", database), "Unsafe test database name")
+    for database in [DB]:
+        check(re.fullmatch(r"target_integration_[a-f0-9]{12}", database), "Unsafe test database name")
         sql("DROP DATABASE IF EXISTS " + database)
