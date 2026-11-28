@@ -36,6 +36,21 @@ $sql = "
 $result = $conn->query($sql);
 
 
+// add.php and delete.php redirect back here with the outcome.
+$message = "";
+$ok = false;
+
+if (isset($_GET["added"])) {
+    $ok = true;
+    $message = "Supplier added.";
+} elseif (isset($_GET["deleted"])) {
+    $ok = true;
+    $message = "Supplier deleted.";
+} elseif (($_GET["error"] ?? "") === "in_use") {
+    $message = "This supplier can't be deleted because it has shipments on record.";
+}
+
+
 render_header("Suppliers", "suppliers");
 
 ?>
@@ -45,7 +60,13 @@ render_header("Suppliers", "suppliers");
         <h1>Suppliers</h1>
         <p class="page-head__sub">Vendors that ship stock to stores. Only active suppliers can be chosen for a new shipment.</p>
     </div>
+
+    <div class="page-head__actions">
+        <a class="btn" href="add.php">Add supplier</a>
+    </div>
 </header>
+
+<?php render_flash($message, $ok); ?>
 
 <section class="panel">
 
@@ -53,7 +74,7 @@ render_header("Suppliers", "suppliers");
 
         <div class="empty">
             <strong>No suppliers on file.</strong>
-            Add suppliers to the database before planning shipments.
+            <a href="add.php">Add a supplier</a> before planning shipments.
         </div>
 
     <?php } else { ?>
@@ -68,6 +89,7 @@ render_header("Suppliers", "suppliers");
                         <th>Location</th>
                         <th class="num">Products</th>
                         <th>Status</th>
+                        <th class="tight"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -97,6 +119,9 @@ render_header("Suppliers", "suppliers");
                                 <?php } else { ?>
                                     <span class="pill pill--inactive">Inactive</span>
                                 <?php } ?>
+                            </td>
+                            <td class="tight">
+                                <a class="link-action" href="edit.php?id=<?php echo (int) $row["supplier_id"]; ?>">Edit</a>
                             </td>
                         </tr>
                     <?php } ?>

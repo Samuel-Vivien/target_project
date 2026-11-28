@@ -299,6 +299,38 @@ h2 {
     color: var(--ink);
 }
 
+.btn--danger {
+    background: var(--band-out);
+    border-color: var(--band-out);
+}
+
+.btn--danger:hover {
+    background: #8c2b17;
+    border-color: #8c2b17;
+}
+
+.check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.check input {
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    accent-color: var(--forest);
+}
+
+.check small {
+    display: block;
+    font-weight: 400;
+    font-size: 13px;
+    color: var(--ink-3);
+}
+
 .btn--small {
     min-height: 30px;
     padding: 0 11px;
@@ -731,6 +763,169 @@ h2 {
     font-weight: 400;
     font-size: 12.5px;
     color: var(--ink-3);
+}
+
+
+/* ----------------------------- Charts ----------------------------- */
+
+.chart {
+    margin: 0;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius);
+}
+
+.chart__head {
+    padding: 15px 18px 4px;
+}
+
+.chart__head p {
+    margin: 3px 0 0;
+    font-size: 13.5px;
+    color: var(--ink-2);
+}
+
+.chart__legend {
+    padding: 8px 18px 0;
+}
+
+.hbars {
+    display: grid;
+    gap: 2px;
+    padding: 12px 18px 16px;
+}
+
+.hbar {
+    display: grid;
+    grid-template-columns: minmax(110px, 30%) minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+    min-height: 34px;
+    padding: 3px 6px;
+    margin: 0 -6px;
+    border-radius: var(--radius-sm);
+}
+
+.hbar[data-tip-label]:hover,
+.hbar[data-tip-label]:focus-visible {
+    background: var(--panel-2);
+}
+
+.hbar__label {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.25;
+}
+
+.hbar__label small {
+    display: block;
+    font-weight: 400;
+    font-size: 12.5px;
+    color: var(--ink-3);
+}
+
+/* Bars grow from a single baseline; 4px rounded data-end, square at the baseline.
+   The fill leaves room for the value printed at its tip. */
+.hbar__plot {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    border-left: 1px solid var(--rule);
+}
+
+.hbar__fill {
+    flex: none;
+    width: calc((100% - 6.5rem) * var(--p, 0));
+    height: 18px;
+    border-radius: 0 4px 4px 0;
+    background: var(--forest-2);
+}
+
+.hbar__value {
+    flex: none;
+    padding-left: 8px;
+    font-size: 13.5px;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+/* Segmented bar: one whole split into stock bands, 2px gaps between parts. */
+.segbar {
+    display: flex;
+    gap: 2px;
+    height: 26px;
+}
+
+.segbar__part {
+    display: flex;
+    align-items: center;
+    min-width: 6px;
+    padding-left: 8px;
+    border-radius: 4px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: default;
+}
+
+.segbar__part:hover,
+.segbar__part:focus-visible {
+    filter: brightness(1.1);
+}
+
+.segbar__part--out { background: var(--band-out); color: #fff; }
+.segbar__part--low { background: var(--band-low); color: var(--ink); }
+.segbar__part--medium { background: var(--band-medium); color: var(--ink); }
+.segbar__part--ok { background: var(--band-ok); color: #fff; }
+
+.chart__table {
+    border-top: 1px solid var(--rule-soft);
+}
+
+.chart__table summary {
+    padding: 10px 18px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--forest);
+    cursor: pointer;
+}
+
+.chart__table[open] summary {
+    border-bottom: 1px solid var(--rule-soft);
+}
+
+.chart-tip {
+    position: fixed;
+    z-index: 20;
+    display: grid;
+    gap: 1px;
+    max-width: 260px;
+    padding: 8px 11px;
+    border-radius: var(--radius-sm);
+    background: var(--ink);
+    color: #fff;
+    font-size: 13px;
+    pointer-events: none;
+}
+
+.chart-tip strong {
+    font-size: 15px;
+}
+
+.chart-tip small {
+    color: rgba(255, 255, 255, 0.7);
+}
+
+.grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+    align-items: start;
+}
+
+@media (max-width: 1100px) {
+    .grid-2 {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 

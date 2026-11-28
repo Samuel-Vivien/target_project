@@ -137,6 +137,9 @@ render_header("Shipments", "shipments");
                                     <a class="link-action" href="details.php?id=<?php echo (int) $row["shipment_id"]; ?>">View</a>
                                     <?php if (!$received) { ?>
                                         <a class="link-action" href="add_item.php?shipment_id=<?php echo (int) $row["shipment_id"]; ?>">Add product</a>
+                                        <?php if ((int) $row["item_count"] > 0) { ?>
+                                            <a class="link-action" href="receive.php?id=<?php echo (int) $row["shipment_id"]; ?>">Receive</a>
+                                        <?php } ?>
                                     <?php } ?>
                                 </div>
                             </td>

@@ -8,6 +8,10 @@
  */
 
 
+// The stores are in Louisiana; XAMPP's PHP defaults to Europe/Berlin.
+date_default_timezone_set("America/Chicago");
+
+
 /** Escape any value for HTML output (NULL becomes an empty string). */
 function e($value): string
 {
@@ -163,6 +167,11 @@ function render_header(string $title, string $active = ""): void
         ],
         "Locations" => [
             "stores" => ["Stores", "stores/view.php"],
+        ],
+        "Reports" => [
+            "report-sales"      => ["Sales", "reports/sales.php"],
+            "report-inventory"  => ["Inventory health", "reports/inventory.php"],
+            "report-purchasing" => ["Suppliers & margins", "reports/purchasing.php"],
         ],
     ];
 

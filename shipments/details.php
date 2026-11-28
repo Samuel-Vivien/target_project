@@ -84,7 +84,13 @@ foreach ($items as $item) {
     $totalCost += $item["quantity_planned"] * $item["unit_cost"];
 }
 
-$message = isset($_GET["created"]) ? "Shipment planned. Add the products it will carry." : "";
+$message = "";
+
+if (isset($_GET["created"])) {
+    $message = "Shipment planned. Add the products it will carry.";
+} elseif (isset($_GET["received"])) {
+    $message = "Shipment received. " . number_format($totalUnits) . " units added to " . $shipment["store_name"] . "'s inventory.";
+}
 
 
 render_header("Shipment #" . $shipmentId, "shipments");
@@ -102,7 +108,10 @@ render_header("Shipment #" . $shipmentId, "shipments");
 
     <?php if (!$received) { ?>
         <div class="page-head__actions">
-            <a class="btn" href="add_item.php?shipment_id=<?php echo (int) $shipment["shipment_id"]; ?>">Add product</a>
+            <a class="btn btn--ghost" href="add_item.php?shipment_id=<?php echo (int) $shipment["shipment_id"]; ?>">Add product</a>
+            <?php if ($items) { ?>
+                <a class="btn" href="receive.php?id=<?php echo (int) $shipment["shipment_id"]; ?>">Receive shipment</a>
+            <?php } ?>
         </div>
     <?php } ?>
 </header>
