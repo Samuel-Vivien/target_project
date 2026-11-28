@@ -5,8 +5,10 @@
  */
 
 require_once "../config/database.php";
+require_once "../includes/layout.php";
 
 $message = "";
+$ok = false;
 
 // Require the product identifier for both form display and submission.
 if (!isset($_GET["id"])) {
@@ -20,6 +22,7 @@ $productId = intval($_GET["id"]);
 $categorySql = "
     SELECT category_id, category_name
     FROM categories
+    ORDER BY category_name
 ";
 
 $categories = $conn->query($categorySql);
@@ -68,7 +71,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         empty($categoryId)
     ) {
 
-        $message = "Please complete all required fields.";
+        $message = "Enter a name, a price above $0, and a category.";
 
     } else {
 
@@ -90,9 +93,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $productId
         );
 
-        if ($stmt->execute()) {
+        if (try_execute($stmt)) {
 
-            $message = "Product updated successfully!";
+            $ok = true;
+            $message = "Changes saved.";
 
             // Reflect the saved values in the form without another database read.
             $product["category_id"] = $categoryId;
@@ -102,7 +106,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         } else {
 
-            $message = "Error updating product.";
+            $message = "Changes weren't saved. Check the price and category, then try again.";
 
         }
 
@@ -110,140 +114,64 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 }
 
-?>
 
-<!DOCTYPE html>
-
-<html>
-
-<head>
-
-    <title>Edit Product</title>
-
-</head>
-
-<body>
-
-<h1>Edit Product</h1>
-
-
-<?php
-
-// Escape feedback before inserting it into the HTML response.
-if (!empty($message)) {
-    echo "<p>" . htmlspecialchars($message) . "</p>";
-}
+render_header("Edit product", "products");
 
 ?>
 
+<header class="page-head">
+    <div>
+        <a class="crumb" href="view.php">Products</a>
+        <h1><?php echo e($product["product_name"]); ?></h1>
+        <p class="page-head__sub">Product #<?php echo (int) $product["product_id"]; ?>. A new price applies to future orders only.</p>
+    </div>
+</header>
 
-<form method="POST">
+<?php render_flash($message, $ok); ?>
 
-    <label>
-        Product Name:
-    </label>
+<div class="form-layout form-layout--single">
 
-    <br>
+    <section class="panel">
+        <form class="form panel__body" method="POST">
 
-    <input
-        type="text"
-        name="product_name"
-        value="<?php echo htmlspecialchars($product["product_name"]); ?>"
-        required
-    >
+            <div class="field">
+                <label for="product_name">Name</label>
+                <input class="input" type="text" id="product_name" name="product_name" value="<?php echo e($product["product_name"]); ?>" required>
+            </div>
 
-    <br><br>
+            <div class="field">
+                <label for="description">Description <span class="optional">(optional)</span></label>
+                <textarea class="textarea" id="description" name="description" rows="4"><?php echo e($product["description"]); ?></textarea>
+            </div>
 
+            <div class="form-row">
 
-    <label>
-        Description:
-    </label>
+                <div class="field">
+                    <label for="price">Price</label>
+                    <input class="input" type="number" id="price" name="price" step="0.01" min="0" value="<?php echo e($product["price"]); ?>" required>
+                </div>
 
-    <br>
+                <div class="field">
+                    <label for="category_id">Category</label>
+                    <select class="select" id="category_id" name="category_id" required>
+                        <?php while ($category = $categories->fetch_assoc()) { ?>
+                            <option value="<?php echo (int) $category["category_id"]; ?>" <?php echo $category["category_id"] == $product["category_id"] ? "selected" : ""; ?>>
+                                <?php echo e($category["category_name"]); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </div>
 
-    <textarea
-        name="description"
-        rows="4"
-        cols="40"
-    ><?php echo htmlspecialchars($product["description"]); ?></textarea>
+            </div>
 
-    <br><br>
+            <div class="form-actions">
+                <button class="btn" type="submit">Save changes</button>
+                <a class="btn btn--ghost" href="view.php">Back to products</a>
+            </div>
 
+        </form>
+    </section>
 
-    <label>
-        Price:
-    </label>
+</div>
 
-    <br>
-
-    <input
-        type="number"
-        name="price"
-        step="0.01"
-        min="0"
-        value="<?php echo htmlspecialchars($product["price"]); ?>"
-        required
-    >
-
-    <br><br>
-
-
-    <label>
-        Category:
-    </label>
-
-    <br>
-
-    <select
-        name="category_id"
-        required
-    >
-
-        <?php while ($category = $categories->fetch_assoc()) { ?>
-
-            <option
-                value="<?php echo $category["category_id"]; ?>"
-
-                <?php
-
-                if (
-                    $category["category_id"]
-                    == $product["category_id"]
-                ) {
-                    echo "selected";
-                }
-
-                ?>
-            >
-
-                <?php
-                echo htmlspecialchars(
-                    $category["category_name"]
-                );
-                ?>
-
-            </option>
-
-        <?php } ?>
-
-    </select>
-
-    <br><br>
-
-
-    <button type="submit">
-        Update Product
-    </button>
-
-</form>
-
-
-<br>
-
-<a href="view.php">
-    Back to Products
-</a>
-
-</body>
-
-</html>
+<?php render_footer(); ?>

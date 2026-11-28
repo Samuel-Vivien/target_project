@@ -1,6 +1,7 @@
 <?php
 
 require_once "../config/database.php";
+require_once "../includes/layout.php";
 
 /*
 Get all shipments.
@@ -22,6 +23,9 @@ $sql = "
 
         COUNT(shipment_items.shipment_item_id)
             AS item_count,
+
+        COALESCE(SUM(shipment_items.quantity_planned), 0)
+            AS units,
 
         COALESCE(
             SUM(
@@ -61,273 +65,92 @@ $sql = "
 
 $result = $conn->query($sql);
 
+
+render_header("Shipments", "shipments");
+
 ?>
 
-<!DOCTYPE html>
-<html>
-
-<head>
-
-    <meta charset="UTF-8">
-
-    <title>Shipments</title>
-
-</head>
-
-<body>
-
-
-<h1>Shipments</h1>
-
-
-<a href="create.php">
-    Create New Shipment
-</a>
-
-<br><br>
-
-
-<table border="1" cellpadding="8" cellspacing="0">
-
-    <tr>
-
-        <th>Shipment #</th>
-
-        <th>Supplier</th>
-
-        <th>Destination Store</th>
-
-        <th>Planned Arrival</th>
-
-        <th>Received Date</th>
-
-        <th>Status</th>
-
-        <th>Tracking Number</th>
-
-        <th>Products</th>
-
-        <th>Estimated Cost</th>
-
-        <th>Actions</th>
-
-    </tr>
-
-
-    <?php if ($result->num_rows > 0) { ?>
-
-
-        <?php while ($row = $result->fetch_assoc()) { ?>
-
-
-            <tr>
-
-
-                <td>
-
-                    <?php
-                    echo $row["shipment_id"];
-                    ?>
-
-                </td>
-
-
-                <td>
-
-                    <?php
-
-                    echo htmlspecialchars(
-                        $row["supplier_name"]
-                    );
-
-                    ?>
-
-                </td>
-
-
-                <td>
-
-                    <?php
-
-                    echo htmlspecialchars(
-                        $row["store_name"]
-                    );
-
-                    ?>
-
-                </td>
-
-
-                <td>
-
-                    <?php
-
-                    if (!empty($row["planned_date"])) {
-
-                        echo htmlspecialchars(
-                            $row["planned_date"]
-                        );
-
-                    } else {
-
-                        echo "Not Set";
-
-                    }
-
-                    ?>
-
-                </td>
-
-
-                <td>
-
-                    <?php
-
-                    if (!empty($row["received_date"])) {
-
-                        echo htmlspecialchars(
-                            $row["received_date"]
-                        );
-
-                    } else {
-
-                        echo "-";
-
-                    }
-
-                    ?>
-
-                </td>
-
-
-                <td>
-
-                    <?php
-
-                    echo htmlspecialchars(
-                        $row["status"]
-                    );
-
-                    ?>
-
-                </td>
-
-
-                <td>
-
-                    <?php
-
-                    if (!empty($row["tracking_number"])) {
-
-                        echo htmlspecialchars(
-                            $row["tracking_number"]
-                        );
-
-                    } else {
-
-                        echo "-";
-
-                    }
-
-                    ?>
-
-                </td>
-
-
-                <td>
-
-                    <?php
-                    echo $row["item_count"];
-                    ?>
-
-                </td>
-
-
-                <td>
-
-                    $<?php
-
-                    echo number_format(
-                        $row["estimated_cost"],
-                        2
-                    );
-
-                    ?>
-
-                </td>
-
-
-                <td>
-
-                    <!--
-                    View shipment details
-                    -->
-                    <a href="details.php?id=<?php echo $row["shipment_id"]; ?>">
-                        View
-                    </a>
-
-
-                    <?php if ($row["status"] != "Received") { ?>
-
-                        |
-
-                        <!--
-                        Add products to shipment
-                        -->
-                        <a href="add_item.php?shipment_id=<?php echo $row["shipment_id"]; ?>">
-                            Add Product
-                        </a>
-
-
-                        |
-
-                        <!--
-                        Receive shipment
-                        -->
-                        <a href="receive.php?id=<?php echo $row["shipment_id"]; ?>">
-                            Receive
-                        </a>
-
-                    <?php } ?>
-
-
-                </td>
-
-
-            </tr>
-
-
-        <?php } ?>
-
+<header class="page-head">
+    <div>
+        <h1>Shipments</h1>
+        <p class="page-head__sub">Stock coming in from suppliers, latest planned arrival first.</p>
+    </div>
+
+    <div class="page-head__actions">
+        <a class="btn" href="create.php">Plan shipment</a>
+    </div>
+</header>
+
+<section class="panel">
+
+    <?php if ($result->num_rows === 0) { ?>
+
+        <div class="empty">
+            <strong>No shipments yet.</strong>
+            <a href="create.php">Plan a shipment</a> to restock a store.
+        </div>
 
     <?php } else { ?>
 
-
-        <tr>
-
-            <td colspan="10">
-
-                No shipments found.
-
-            </td>
-
-        </tr>
-
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th class="tight">Shipment</th>
+                        <th>Supplier</th>
+                        <th>Destination</th>
+                        <th>Arrival</th>
+                        <th>Status</th>
+                        <th>Tracking</th>
+                        <th class="num">Products</th>
+                        <th class="num">Est. cost</th>
+                        <th class="tight"><span class="visually-hidden">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php while ($row = $result->fetch_assoc()) {
+                        $received = $row["status"] === "Received"; ?>
+                        <tr>
+                            <td class="id tight">#<?php echo (int) $row["shipment_id"]; ?></td>
+                            <td class="cell-main"><?php echo e($row["supplier_name"]); ?></td>
+                            <td><?php echo e($row["store_name"]); ?></td>
+                            <td>
+                                <?php if ($received && !empty($row["received_date"])) { ?>
+                                    <?php echo e(nice_date($row["received_date"])); ?>
+                                    <span class="cell-sub">Planned <?php echo e(nice_date($row["planned_date"])); ?></span>
+                                <?php } else { ?>
+                                    <?php echo !empty($row["planned_date"]) ? e(nice_date($row["planned_date"])) : '<span class="muted">Not set</span>'; ?>
+                                    <span class="cell-sub">Planned</span>
+                                <?php } ?>
+                            </td>
+                            <td>
+                                <span class="pill pill--<?php echo $received ? "received" : "planned"; ?>"><?php echo e($row["status"]); ?></span>
+                            </td>
+                            <td><?php echo !empty($row["tracking_number"]) ? e($row["tracking_number"]) : '<span class="muted">None</span>'; ?></td>
+                            <td class="num">
+                                <?php echo (int) $row["item_count"]; ?>
+                                <span class="cell-sub"><?php echo number_format($row["units"]); ?> units</span>
+                            </td>
+                            <td class="num"><?php echo money($row["estimated_cost"]); ?></td>
+                            <td class="tight">
+                                <div class="actions">
+                                    <a class="link-action" href="details.php?id=<?php echo (int) $row["shipment_id"]; ?>">View</a>
+                                    <?php if (!$received) { ?>
+                                        <a class="link-action" href="add_item.php?shipment_id=<?php echo (int) $row["shipment_id"]; ?>">Add product</a>
+                                        <?php if ((int) $row["item_count"] > 0) { ?>
+                                            <a class="link-action" href="receive.php?id=<?php echo (int) $row["shipment_id"]; ?>">Receive</a>
+                                        <?php } ?>
+                                    <?php } ?>
+                                </div>
+                            </td>
+                        </tr>
+                    <?php } ?>
+                </tbody>
+            </table>
+        </div>
 
     <?php } ?>
 
+</section>
 
-</table>
-
-
-<br><br>
-
-
-<a href="../index.php">
-    Back to Home
-</a>
-
-
-</body>
-
-</html>
+<?php render_footer(); ?>

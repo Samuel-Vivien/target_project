@@ -7,8 +7,10 @@
  */
 
 require_once "../config/database.php";
+require_once "../includes/layout.php";
 
 $message = "";
+$ok = false;
 
 if (!isset($_GET["id"])) {
     die("Inventory ID not provided.");
@@ -23,7 +25,8 @@ $stmt = $conn->prepare(
         inventory.inventory_id,
         inventory.quantity,
         stores.store_name,
-        products.product_name
+        products.product_name,
+        products.price
      FROM inventory
 
      JOIN stores
@@ -53,6 +56,8 @@ if (!$inventory) {
     die("Inventory record not found.");
 }
 
+$previousQuantity = (int) $inventory["quantity"];
+
 
 // Accept a replacement stock count for the selected inventory record.
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
@@ -62,7 +67,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     // Zero stock is allowed, but negative stock is rejected.
     if ($quantity < 0) {
 
-        $message = "Quantity cannot be negative.";
+        $message = "Quantity can't be negative. Enter 0 or more.";
 
     } else {
 
@@ -78,16 +83,17 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $inventoryId
         );
 
-        if ($stmt->execute()) {
+        if (try_execute($stmt)) {
 
-            $message = "Inventory updated successfully!";
+            $ok = true;
+            $message = "Count updated from " . $previousQuantity . " to " . $quantity . " units.";
 
             // Keep the form synchronized with the successfully saved quantity.
             $inventory["quantity"] = $quantity;
 
         } else {
 
-            $message = "Error updating inventory.";
+            $message = "The count wasn't saved. Try again.";
 
         }
 
@@ -95,90 +101,86 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 }
 
-?>
+$qty = (int) $inventory["quantity"];
 
-<!DOCTYPE html>
-
-<html>
-
-<head>
-
-    <title>Update Inventory</title>
-
-</head>
-
-<body>
-
-<h1>Update Inventory</h1>
-
-
-<?php
-
-// Escape feedback before inserting it into the HTML response.
-if (!empty($message)) {
-    echo "<p>" . htmlspecialchars($message) . "</p>";
-}
+render_header("Update count", "inventory");
 
 ?>
 
+<header class="page-head">
+    <div>
+        <a class="crumb" href="view.php">Inventory</a>
+        <h1><?php echo e($inventory["product_name"]); ?></h1>
+        <p class="page-head__sub">At <?php echo e($inventory["store_name"]); ?></p>
+    </div>
+</header>
 
-<p>
+<?php render_flash($message, $ok); ?>
 
-    <strong>Store:</strong>
+<div class="form-layout">
 
-    <?php
-    echo htmlspecialchars(
-        $inventory["store_name"]
-    );
-    ?>
+    <section class="panel">
+        <div class="panel__head">
+            <h2>Update count</h2>
+        </div>
 
-</p>
+        <form class="form panel__body" method="POST">
 
+            <div class="field">
+                <label for="quantity">Units on hand</label>
+                <div class="stepper">
+                    <button type="button" data-step="-1" aria-label="Remove one unit">&minus;</button>
+                    <input class="input" type="number" id="quantity" name="quantity" min="0" value="<?php echo $qty; ?>" required>
+                    <button type="button" data-step="1" aria-label="Add one unit">+</button>
+                </div>
+                <span class="field__hint">Enter the full count after a stock check, not the change.</span>
+            </div>
 
-<p>
+            <div class="form-actions">
+                <button class="btn" type="submit">Save count</button>
+                <a class="btn btn--ghost" href="view.php">Back to inventory</a>
+            </div>
 
-    <strong>Product:</strong>
+        </form>
+    </section>
 
-    <?php
-    echo htmlspecialchars(
-        $inventory["product_name"]
-    );
-    ?>
+    <aside class="panel">
+        <div class="panel__body">
+            <dl class="facts-list">
+                <div>
+                    <dt>Current status</dt>
+                    <dd><?php echo stock_pill($qty); ?></dd>
+                </div>
+                <div>
+                    <dt>Stock level</dt>
+                    <dd class="qty">
+                        <span class="qty__num"><?php echo $qty; ?></span>
+                        <?php echo stock_gauge($qty); ?>
+                    </dd>
+                </div>
+                <div>
+                    <dt>Price</dt>
+                    <dd><?php echo money($inventory["price"]); ?></dd>
+                </div>
+                <div>
+                    <dt>Retail value on hand</dt>
+                    <dd><?php echo money($qty * $inventory["price"]); ?></dd>
+                </div>
+            </dl>
+        </div>
+    </aside>
 
-</p>
+</div>
 
+<script>
+    // Plus/minus buttons nudge the count without going below zero.
+    document.querySelectorAll("[data-step]").forEach(function (button) {
+        button.addEventListener("click", function () {
+            var input = document.getElementById("quantity");
+            var next = (parseInt(input.value, 10) || 0) + Number(button.dataset.step);
+            input.value = Math.max(0, next);
+        });
+    });
+</script>
 
-<form method="POST">
-
-    <label>
-        Quantity:
-    </label>
-
-    <br>
-
-    <input
-        type="number"
-        name="quantity"
-        min="0"
-        value="<?php echo $inventory["quantity"]; ?>"
-        required
-    >
-
-    <br><br>
-
-    <button type="submit">
-        Update Inventory
-    </button>
-
-</form>
-
-
-<br>
-
-<a href="view.php">
-    Back to Inventory
-</a>
-
-</body>
-
-</html>
+<?php render_footer(); ?>
