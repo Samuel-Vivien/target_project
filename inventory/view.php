@@ -10,9 +10,9 @@ require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 
-$storeFilter = intval($_GET["store"] ?? 0);
-$statusFilter = $_GET["status"] ?? "";
-$search = trim($_GET["q"] ?? "");
+$storeFilter = input_id($_GET, "store", true);
+$statusFilter = input_string($_GET, "status");
+$search = trim(input_string($_GET, "q"));
 
 // Each status maps to the same quantity bands used by stock_band().
 $statusRanges = [

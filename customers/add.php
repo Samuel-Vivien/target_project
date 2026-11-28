@@ -19,10 +19,10 @@ $phone = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $firstName = trim($_POST["first_name"]);
-    $lastName = trim($_POST["last_name"]);
-    $email = trim($_POST["email"]);
-    $phone = trim($_POST["phone"]);
+    $firstName = trim(input_string($_POST, "first_name"));
+    $lastName = trim(input_string($_POST, "last_name"));
+    $email = trim(input_string($_POST, "email"));
+    $phone = trim(input_string($_POST, "phone"));
 
     // Validate required fields and email format before attempting the insert.
     if (

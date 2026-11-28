@@ -18,7 +18,7 @@ if (!isset($_GET["id"])) {
     die("Supplier ID not provided.");
 }
 
-$supplierId = intval($_GET["id"]);
+$supplierId = input_id($_GET, "id");
 
 
 $stmt = $conn->prepare(

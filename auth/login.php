@@ -8,8 +8,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     verify_csrf();
 
-    $username = trim(is_string($_POST["username"] ?? null) ? $_POST["username"] : "");
-    $password = is_string($_POST["password"] ?? null) ? $_POST["password"] : "";
+    $username = trim(input_string($_POST, "username"));
+    $password = input_string($_POST, "password");
 
     $stmt = $conn->prepare(
         "SELECT

@@ -16,7 +16,7 @@ if (!isset($_GET["id"])) {
     die("Inventory ID not provided.");
 }
 
-$inventoryId = intval($_GET["id"]);
+$inventoryId = input_id($_GET, "id");
 
 
 // Join display names while selecting the inventory record by its bound ID.

@@ -36,9 +36,9 @@ $products = $conn->query(
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $storeId = intval($_POST["store_id"]);
+    $storeId = input_id($_POST, "store_id");
 
-    $productId = intval($_POST["product_id"]);
+    $productId = input_id($_POST, "product_id");
 
     $quantity = filter_var($_POST["quantity"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 2147483647]]);
 

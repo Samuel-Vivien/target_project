@@ -23,7 +23,7 @@ if (!isset($_POST["id"])) {
     die("Supplier ID not provided.");
 }
 
-$supplierId = intval($_POST["id"]);
+$supplierId = input_id($_POST, "id");
 
 // The XAMPP foreign key restricts deletion; remove the price list explicitly.
 $conn->begin_transaction();

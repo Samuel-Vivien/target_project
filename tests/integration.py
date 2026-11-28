@@ -146,6 +146,41 @@ try:
             check(manager.request("shipments/details.php?id=1")[0] == 404, "Cross-store shipment access")
             check(manager.request("inventory/edit.php?id=4", {"quantity": 8})[0] == 403, "Missing CSRF accepted")
             token = manager.token("inventory/add.php")
+
+            # SQL syntax in inputs must remain data, never alter the query or bypass login.
+            attacker = Client(base)
+            attack_token = attacker.token("auth/login.php")
+            for payload in ["' OR 1=1 -- ", "lafayette_manager' #", "' UNION SELECT 1,2,3 -- "]:
+                status, _, body = attacker.request("auth/login.php", {
+                    "csrf_token": attack_token, "username": payload, "password": "wrong"
+                })
+                check(status == 200 and "Invalid username or password" in body, "SQL login bypass")
+                check(attacker.request("index.php")[0] == 302, "Injection created a session")
+                query = urllib.parse.urlencode({"q": payload})
+                status, _, body = manager.request("inventory/view.php?" + query)
+                check(status == 200 and "No inventory matches" in body, "Search injection widened results")
+
+            for path in ["inventory/edit.php", "products/edit.php", "suppliers/edit.php", "shipments/details.php"]:
+                status, _, _ = manager.request(path + "?" + urllib.parse.urlencode({"id": "1 OR 1=1"}))
+                check(status == 400, "Malformed ID accepted: " + path)
+            check(manager.request("products/delete.php", {"csrf_token": token, "id": "7; DROP TABLE users"})[0] == 400,
+                  "Delete ID injection accepted")
+            for path in ["inventory/view.php?q[]=bad", "inventory/view.php?status[]=bad", "reports/sales.php?from[]=bad"]:
+                check(manager.request(path)[0] == 400, "Array input not rejected: " + path)
+            bad_product = {"csrf_token": token, "product_name": "Invalid price", "description": "", "price": "1 OR 1=1", "category_id": 1}
+            check(manager.request("products/add.php", bad_product)[0] == 400, "Malformed numeric input accepted")
+
+            # Quotes and SQL-like text are valid text; parameter binding must preserve them.
+            literal = "O'Brien'; DROP TABLE users; --"
+            manager.request("products/add.php", {
+                "csrf_token": token, "product_name": literal, "description": "Literal quote test",
+                "price": "1.25", "category_id": 1
+            })
+            stored = sql("SELECT HEX(product_name) FROM products WHERE description='Literal quote test'", DB)
+            check(stored == literal.encode().hex().upper(), "Bound text was altered or executed")
+            check(sql("SELECT COUNT(*) FROM users", DB) == "5", "Injection damaged users table")
+            print("PASS: SQL injection attempts in login, search, IDs, and prices; literal quotes preserved")
+
             check(manager.request("inventory/add.php", {"csrf_token": token, "store_id": 1, "product_id": 5, "quantity": 1})[0] == 403, "Cross-store inventory write")
             original = sql("SELECT quantity FROM inventory WHERE inventory_id=4", DB)
             manager.request("inventory/edit.php?id=4", {"csrf_token": token, "quantity": "1.5"})

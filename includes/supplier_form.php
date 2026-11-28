@@ -31,19 +31,26 @@ function blank_supplier(): array
 function read_supplier_post(): array
 {
     $supplier = [
-        "supplier_name" => trim($_POST["supplier_name"] ?? ""),
-        "contact_name" => trim($_POST["contact_name"] ?? ""),
-        "email" => trim($_POST["email"] ?? ""),
-        "phone" => trim($_POST["phone"] ?? ""),
-        "city" => trim($_POST["city"] ?? ""),
-        "state" => trim($_POST["state"] ?? ""),
+        "supplier_name" => trim(input_string($_POST, "supplier_name")),
+        "contact_name" => trim(input_string($_POST, "contact_name")),
+        "email" => trim(input_string($_POST, "email")),
+        "phone" => trim(input_string($_POST, "phone")),
+        "city" => trim(input_string($_POST, "city")),
+        "state" => trim(input_string($_POST, "state")),
         "active" => isset($_POST["active"]) ? 1 : 0,
     ];
 
     $costs = [];
 
-    foreach ((array) ($_POST["cost"] ?? []) as $productId => $cost) {
-        $costs[(int) $productId] = trim((string) $cost);
+    $submittedCosts = $_POST["cost"] ?? [];
+    if (!is_array($submittedCosts)) {
+        http_response_code(400);
+        exit("Invalid price list.");
+    }
+
+    foreach ($submittedCosts as $productId => $cost) {
+        $id = input_id(["id" => (string) $productId], "id");
+        $costs[$id] = trim(input_string(["cost" => $cost], "cost"));
     }
 
     $error = "";

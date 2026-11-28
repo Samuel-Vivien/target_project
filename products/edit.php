@@ -15,7 +15,7 @@ if (!isset($_GET["id"])) {
     die("Product ID not provided.");
 }
 
-$productId = intval($_GET["id"]);
+$productId = input_id($_GET, "id");
 
 
 // Load category choices used to display the current selection.
@@ -59,10 +59,10 @@ if (!$product) {
 // Apply submitted details to the product identified by the URL.
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $productName = trim($_POST["product_name"]);
-    $description = trim($_POST["description"]);
-    $price = $_POST["price"];
-    $categoryId = $_POST["category_id"];
+    $productName = trim(input_string($_POST, "product_name"));
+    $description = trim(input_string($_POST, "description"));
+    $price = input_price($_POST, "price");
+    $categoryId = input_id($_POST, "category_id");
 
     // Require nonempty values; empty() also rejects a price of "0".
     if (

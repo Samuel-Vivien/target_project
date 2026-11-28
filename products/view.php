@@ -10,7 +10,7 @@ require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 
-$categoryFilter = intval($_GET["category"] ?? 0);
+$categoryFilter = input_id($_GET, "category", true);
 
 
 $categories = $conn->query(

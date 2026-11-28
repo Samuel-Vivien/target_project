@@ -27,7 +27,7 @@ if (!isset($_POST["id"])) {
 }
 
 
-$productId = intval($_POST["id"]);
+$productId = input_id($_POST, "id");
 
 
 // Bind the requested ID so it is treated as data in the DELETE statement.

@@ -13,18 +13,15 @@ $password = "";
 $database = getenv("TARGET_DB_NAME") ?: "target_mock";
 
 /** @var mysqli $conn Shared connection for queries and transactions. */
-$conn = new mysqli(
-    $host,
-    $username,
-    $password,
-    $database
-);
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-// Stop the request if the connection reports an error.
-if ($conn->connect_error) {
-    die("Database connection failed: " . $conn->connect_error);
+try {
+    $conn = new mysqli($host, $username, $password, $database);
+    $conn->set_charset("utf8mb4");
+} catch (mysqli_sql_exception $error) {
+    error_log("Database connection failed: " . $error->getMessage());
+    http_response_code(503);
+    exit("Database temporarily unavailable.");
 }
-
-$conn->set_charset("utf8mb4");
 
 ?>

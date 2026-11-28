@@ -28,8 +28,8 @@ function valid_date(?string $value, string $fallback): string
     return ($date && $date->format("Y-m-d") === $value) ? $value : $fallback;
 }
 
-$from = valid_date($_GET["from"] ?? null, $defaultFrom);
-$to = valid_date($_GET["to"] ?? null, $defaultTo);
+$from = valid_date(input_string($_GET, "from"), $defaultFrom);
+$to = valid_date(input_string($_GET, "to"), $defaultTo);
 
 if ($from > $to) {
     [$from, $to] = [$to, $from];

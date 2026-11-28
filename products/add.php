@@ -22,10 +22,10 @@ $categoryId = "";
 // Handle form values only on POST; GET displays the form.
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $productName = trim($_POST["product_name"]);
-    $description = trim($_POST["description"]);
-    $price = $_POST["price"];
-    $categoryId = $_POST["category_id"];
+    $productName = trim(input_string($_POST, "product_name"));
+    $description = trim(input_string($_POST, "description"));
+    $price = input_price($_POST, "price");
+    $categoryId = input_id($_POST, "category_id");
 
     // Require nonempty name, price, and category values; empty() also rejects "0".
     if (
