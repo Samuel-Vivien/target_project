@@ -5,7 +5,9 @@
  *
  * In one transaction: lock the shipment, add every item's quantity to the
  * destination store's inventory (creating the inventory row if the store
- * did not carry the product), then mark the shipment Received with today's date.
+ * did not carry the product), record each item's quantity_received, then mark
+ * the shipment Received with the current date and time (received_date is a
+ * DATETIME in target_mock_XAMPP.sql).
  */
 
 // Make database failures throw so any failed step rolls the whole receipt back.
@@ -117,10 +119,21 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $stmt->close();
 
 
+        // The whole shipment arrives, so received matches planned.
+        $stmt = $conn->prepare(
+            "UPDATE shipment_items
+             SET quantity_received = quantity_planned
+             WHERE shipment_id = ?"
+        );
+        $stmt->bind_param("i", $shipmentId);
+        $stmt->execute();
+        $stmt->close();
+
+
         $stmt = $conn->prepare(
             "UPDATE shipments
              SET status = 'Received',
-                 received_date = CURDATE()
+                 received_date = NOW()
              WHERE shipment_id = ?"
         );
         $stmt->bind_param("i", $shipmentId);

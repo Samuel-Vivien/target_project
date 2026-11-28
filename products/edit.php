@@ -68,7 +68,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     if (
         empty($productName) ||
         empty($price) ||
-        empty($categoryId)
+        empty($categoryId) ||
+        !is_numeric($price) ||
+        (float) $price <= 0
     ) {
 
         $message = "Enter a name, a price above $0, and a category.";
@@ -141,7 +143,7 @@ render_header("Edit product", "products");
 
             <div class="field">
                 <label for="description">Description <span class="optional">(optional)</span></label>
-                <textarea class="textarea" id="description" name="description" rows="4"><?php echo e($product["description"]); ?></textarea>
+                <textarea class="textarea" id="description" name="description" rows="4" maxlength="255"><?php echo e($product["description"]); ?></textarea>
             </div>
 
             <div class="form-row">
