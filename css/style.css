@@ -696,40 +696,67 @@ h2 {
     color: var(--ink-3);
 }
 
-/* One segment per inventory row, coloured by its band. */
+/* One labelled tile per inventory row: product name and units on hand,
+   filled with its stock-health band colour (see the legend above). */
+.store-health li {
+    align-items: start;
+}
+
 .bins {
     display: flex;
-    gap: 3px;
-    height: 26px;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
 }
 
-.bin {
-    flex: 1 1 0;
-    max-width: 46px;
-    border-radius: 2px;
+.store-health .bins .bin {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    max-width: 220px;
+    padding: 5px 9px;
+    border: 0;
+    border-radius: 4px;
+    font-size: 13px;
+    line-height: 1.3;
     background: var(--band-ok);
+    color: #fff;
 }
 
-.bin--medium { background: var(--band-medium); }
-.bin--low { background: var(--band-low); }
-.bin--out {
+.bin__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.bin__qty {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.store-health .bins .bin--medium { background: var(--band-medium); color: var(--ink); }
+.store-health .bins .bin--low { background: var(--band-low); color: var(--ink); }
+.store-health .bins .bin--out {
     background: repeating-linear-gradient(
         -45deg,
-        var(--band-out) 0 3px,
-        #d77f6b 3px 6px
+        var(--band-out) 0 6px,
+        #9c311b 6px 12px
     );
+    color: #fff;
 }
 
 @media (prefers-reduced-motion: no-preference) {
     .bins .bin {
-        transform-origin: bottom;
-        animation: bin-rise 420ms cubic-bezier(.2, .7, .2, 1) both;
-        animation-delay: calc(var(--i, 0) * 45ms);
+        animation: bin-rise 320ms cubic-bezier(.2, .7, .2, 1) both;
+        animation-delay: calc(var(--i, 0) * 35ms);
     }
 
     @keyframes bin-rise {
-        from { transform: scaleY(0.1); opacity: 0.2; }
-        to { transform: scaleY(1); opacity: 1; }
+        from { transform: translateY(4px); opacity: 0; }
+        to { transform: none; opacity: 1; }
     }
 }
 

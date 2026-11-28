@@ -33,12 +33,13 @@ $healthResult = $conn->query(
         stores.city,
         stores.state,
         inventory.quantity,
+        products.product_name,
         products.price
      FROM stores
      LEFT JOIN inventory ON inventory.store_id = stores.store_id
      LEFT JOIN products ON inventory.product_id = products.product_id
      WHERE " . store_scope_sql() . "
-     ORDER BY stores.store_name, inventory.quantity"
+     ORDER BY stores.store_name, inventory.quantity, products.product_name"
 );
 
 $storeHealth = [];
@@ -61,7 +62,14 @@ while ($row = $healthResult->fetch_assoc()) {
     if ($row["quantity"] !== null) {
         $qty = (int) $row["quantity"];
 
-        $storeHealth[$id]["bins"][] = stock_band($qty)[0];
+        [$band, $bandLabel] = stock_band($qty);
+
+        $storeHealth[$id]["bins"][] = [
+            "band" => $band,
+            "label" => $bandLabel,
+            "name" => $row["product_name"],
+            "qty" => $qty,
+        ];
         $storeHealth[$id]["units"] += $qty;
         $storeHealth[$id]["value"] += $qty * (float) $row["price"];
 
@@ -221,11 +229,14 @@ render_header("Dashboard", "dashboard");
                         </div>
                     </div>
 
-                    <div class="bins" aria-hidden="true">
-                        <?php foreach ($store["bins"] as $i => $band) { ?>
-                            <span class="bin bin--<?php echo $band; ?>" style="--i:<?php echo $i; ?>"></span>
+                    <ul class="bins" aria-label="Stock by product at <?php echo e($store["name"]); ?>">
+                        <?php foreach ($store["bins"] as $i => $bin) { ?>
+                            <li class="bin bin--<?php echo $bin["band"]; ?>" style="--i:<?php echo $i; ?>" title="<?php echo e($bin["name"] . ": " . number_format($bin["qty"]) . " in stock (" . $bin["label"] . ")"); ?>">
+                                <span class="bin__name"><?php echo e($bin["name"]); ?></span>
+                                <span class="bin__qty"><?php echo number_format($bin["qty"]); ?><span class="visually-hidden"> in stock, <?php echo e(strtolower($bin["label"])); ?></span></span>
+                            </li>
                         <?php } ?>
-                    </div>
+                    </ul>
 
                     <div class="store-health__value">
                         <?php echo number_format($store["units"]); ?> units
