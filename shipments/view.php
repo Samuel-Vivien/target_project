@@ -18,7 +18,7 @@ $sql = "
         stores.store_name,
         shipments.planned_date,
         shipments.received_date,
-        shipments.status,
+        CASE WHEN shipments.received_date IS NULL THEN 'Planned' ELSE 'Received' END AS status,
         shipments.tracking_number,
 
         COUNT(shipment_items.shipment_item_id)
@@ -55,7 +55,6 @@ $sql = "
         stores.store_name,
         shipments.planned_date,
         shipments.received_date,
-        shipments.status,
         shipments.tracking_number
 
     ORDER BY

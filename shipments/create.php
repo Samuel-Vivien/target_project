@@ -33,27 +33,22 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $trackingNumber =
         trim($_POST["tracking_number"]);
 
-    $status = "Planned";
-
-
     $stmt = $conn->prepare(
         "INSERT INTO shipments
         (
             supplier_id,
             store_id,
             planned_date,
-            status,
             tracking_number
         )
-        VALUES (?, ?, ?, ?, ?)"
+        VALUES (?, ?, ?, ?)"
     );
 
     $stmt->bind_param(
-        "iisss",
+        "iiss",
         $supplierId,
         $storeId,
         $plannedDate,
-        $status,
         $trackingNumber
     );
 

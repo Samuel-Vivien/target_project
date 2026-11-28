@@ -17,7 +17,7 @@ $totals = $conn->query(
         COALESCE(SUM(inventory.quantity), 0) AS units,
         COALESCE(SUM(inventory.quantity * products.price), 0) AS retail_value,
         COALESCE(SUM(inventory.quantity <= 5), 0) AS restock_count,
-        (SELECT COUNT(*) FROM shipments WHERE status <> 'Received') AS inbound_count
+        (SELECT COUNT(*) FROM shipments WHERE received_date IS NULL) AS inbound_count
      FROM inventory
      JOIN products ON inventory.product_id = products.product_id"
 )->fetch_assoc();
@@ -90,7 +90,7 @@ $restock = $conn->query(
             MIN(shipments.planned_date) AS next_date
         FROM shipments
         JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
-        WHERE shipments.status <> 'Received'
+        WHERE shipments.received_date IS NULL
         GROUP BY shipments.store_id, shipment_items.product_id
      ) AS incoming
         ON incoming.store_id = inventory.store_id
@@ -112,7 +112,7 @@ $inbound = $conn->query(
      JOIN suppliers ON shipments.supplier_id = suppliers.supplier_id
      JOIN stores ON shipments.store_id = stores.store_id
      LEFT JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
-     WHERE shipments.status <> 'Received'
+     WHERE shipments.received_date IS NULL
      GROUP BY shipments.shipment_id, shipments.planned_date, suppliers.supplier_name, stores.store_name
      ORDER BY shipments.planned_date
      LIMIT 6"
@@ -123,7 +123,9 @@ $orders = $conn->query(
     "SELECT
         orders.order_id,
         orders.order_date,
-        orders.total_amount,
+        (SELECT COALESCE(SUM(order_items.quantity * order_items.unit_price), 0)
+           FROM order_items
+          WHERE order_items.order_id = orders.order_id) AS total_amount,
         customers.first_name,
         customers.last_name,
         stores.store_name

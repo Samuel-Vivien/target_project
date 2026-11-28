@@ -147,6 +147,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 
             // This form creates one line item, so its subtotal is the order total.
+            // The total is only shown in the confirmation message; it is not
+            // stored, because it is always derived from order_items.
             $unitPrice = $product["price"];
 
             $totalAmount =
@@ -161,18 +163,16 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 (
                     customer_id,
                     store_id,
-                    status,
-                    total_amount
+                    status
                 )
-                VALUES (?, ?, ?, ?)"
+                VALUES (?, ?, ?)"
             );
 
             $stmt->bind_param(
-                "iisd",
+                "iis",
                 $customerId,
                 $storeId,
-                $status,
-                $totalAmount
+                $status
             );
 
             $stmt->execute();

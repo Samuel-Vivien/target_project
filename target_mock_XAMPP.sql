@@ -109,17 +109,16 @@ CREATE TABLE `orders` (
   `customer_id` int(11) NOT NULL,
   `store_id` int(11) NOT NULL,
   `order_date` datetime NOT NULL DEFAULT current_timestamp(),
-  `status` varchar(30) NOT NULL DEFAULT 'Completed',
-  `total_amount` decimal(10,2) NOT NULL DEFAULT 0.00
+  `status` varchar(30) NOT NULL DEFAULT 'Completed'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `orders`
 --
 
-INSERT INTO `orders` (`order_id`, `customer_id`, `store_id`, `order_date`, `status`, `total_amount`) VALUES
-(1, 3, 1, '2026-09-24 12:41:58', 'Completed', 59.98),
-(2, 4, 2, '2026-09-29 14:05:40', 'Completed', 3600.00);
+INSERT INTO `orders` (`order_id`, `customer_id`, `store_id`, `order_date`, `status`) VALUES
+(1, 3, 1, '2026-09-24 12:41:58', 'Completed'),
+(2, 4, 2, '2026-09-29 14:05:40', 'Completed');
 
 -- --------------------------------------------------------
 
@@ -181,7 +180,6 @@ CREATE TABLE `shipments` (
   `store_id` int(11) NOT NULL,
   `planned_date` date DEFAULT NULL,
   `received_date` datetime DEFAULT NULL,
-  `status` varchar(30) NOT NULL DEFAULT 'Planned',
   `tracking_number` varchar(100) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -189,9 +187,9 @@ CREATE TABLE `shipments` (
 -- Dumping data for table `shipments`
 --
 
-INSERT INTO `shipments` (`shipment_id`, `supplier_id`, `store_id`, `planned_date`, `received_date`, `status`, `tracking_number`) VALUES
-(1, 2, 1, '2026-11-17', NULL, 'Planned', '84901hfi2f32'),
-(2, 2, 1, '2026-11-10', NULL, 'Planned', '1232132132');
+INSERT INTO `shipments` (`shipment_id`, `supplier_id`, `store_id`, `planned_date`, `received_date`, `tracking_number`) VALUES
+(1, 2, 1, '2026-11-17', NULL, '84901hfi2f32'),
+(2, 2, 1, '2026-11-10', NULL, '1232132132');
 
 -- --------------------------------------------------------
 
@@ -444,8 +442,7 @@ ALTER TABLE `inventory`
 --
 ALTER TABLE `orders`
   ADD CONSTRAINT `orders_ibfk_1` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`customer_id`),
-  ADD CONSTRAINT `orders_ibfk_2` FOREIGN KEY (`store_id`) REFERENCES `stores` (`store_id`),
-  ADD CONSTRAINT `chk_orders_total` CHECK (`total_amount` >= 0);
+  ADD CONSTRAINT `orders_ibfk_2` FOREIGN KEY (`store_id`) REFERENCES `stores` (`store_id`);
 
 --
 -- Constraints for table `order_items`

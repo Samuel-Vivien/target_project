@@ -6,8 +6,9 @@
  * In one transaction: lock the shipment, add every item's quantity to the
  * destination store's inventory (creating the inventory row if the store
  * did not carry the product), record each item's quantity_received, then mark
- * the shipment Received with the current date and time (received_date is a
- * DATETIME in target_mock_XAMPP.sql).
+ * the shipment received by setting received_date to the current date and time.
+ * A shipment's status is derived from received_date (NULL = Planned), so
+ * there is no separate status column to update.
  */
 
 // Make database failures throw so any failed step rolls the whole receipt back.
@@ -34,7 +35,7 @@ function load_shipment(mysqli $conn, int $shipmentId): ?array
             shipments.shipment_id,
             shipments.store_id,
             shipments.planned_date,
-            shipments.status,
+            CASE WHEN shipments.received_date IS NULL THEN 'Planned' ELSE 'Received' END AS status,
             suppliers.supplier_name,
             stores.store_name
          FROM shipments
@@ -68,7 +69,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         // Lock the shipment row so two people cannot receive it twice.
         $stmt = $conn->prepare(
-            "SELECT status, store_id
+            "SELECT received_date, store_id
              FROM shipments
              WHERE shipment_id = ?
              FOR UPDATE"
@@ -78,7 +79,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $locked = $stmt->get_result()->fetch_assoc();
         $stmt->close();
 
-        if ($locked["status"] === "Received") {
+        if ($locked["received_date"] !== null) {
             throw new Exception("This shipment was already received.");
         }
 
@@ -132,8 +133,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
         $stmt = $conn->prepare(
             "UPDATE shipments
-             SET status = 'Received',
-                 received_date = NOW()
+             SET received_date = NOW()
              WHERE shipment_id = ?"
         );
         $stmt->bind_param("i", $shipmentId);

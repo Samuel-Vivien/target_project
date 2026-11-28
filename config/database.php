@@ -6,11 +6,11 @@
  * Including this file makes $conn available in the caller's scope.
  */
 
-// Connection settings for the local target_mock database.
+// Connection settings for the local targetprod database (imported from target_mock_XAMPP.sql).
 $host = "localhost";
 $username = "root";
 $password = "";
-$database = "target_mock";
+$database = "targetprod";
 
 /** @var mysqli $conn Shared connection for queries and transactions. */
 $conn = new mysqli(

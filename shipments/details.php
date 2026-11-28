@@ -22,7 +22,7 @@ $stmt = $conn->prepare(
         shipments.store_id,
         shipments.planned_date,
         shipments.received_date,
-        shipments.status,
+        CASE WHEN shipments.received_date IS NULL THEN 'Planned' ELSE 'Received' END AS status,
         shipments.tracking_number,
         suppliers.supplier_name,
         suppliers.contact_name,
