@@ -1,270 +1,264 @@
 <?php
 
 /**
- * Receive a planned shipment (GET id shows a preview; POST receives it).
- *
- * In one transaction: lock the shipment, add every item's quantity to the
- * destination store's inventory (creating the inventory row if the store
- * did not carry the product), record each item's quantity_received, then mark
- * the shipment received by setting received_date to the current date and time.
- * A shipment's status is derived from received_date (NULL = Planned), so
- * there is no separate status column to update.
+ * Record the final shipment receipt and update inventory in one transaction.
  */
 
-// Make database failures throw so any failed step rolls the whole receipt back.
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+require_once __DIR__ . '/_common.php';
 
-require_once "../config/database.php";
-require_once "../includes/layout.php";
+$id = sh_id('id');
 
-$message = "";
+$shipment = sh_require($id);
 
+$message = '';
 
-if (!isset($_GET["id"])) {
-    die("Shipment ID not provided.");
-}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-$shipmentId = intval($_GET["id"]);
+    verify_csrf();
 
+    $submitted = $_POST['received'] ?? null;
 
-/** Load the shipment header, or NULL if it does not exist. */
-function load_shipment(mysqli $conn, int $shipmentId): ?array
-{
-    $stmt = $conn->prepare(
-        "SELECT
-            shipments.shipment_id,
-            shipments.store_id,
-            shipments.planned_date,
-            CASE WHEN shipments.received_date IS NULL THEN 'Planned' ELSE 'Received' END AS status,
-            suppliers.supplier_name,
-            stores.store_name
-         FROM shipments
-         JOIN suppliers ON shipments.supplier_id = suppliers.supplier_id
-         JOIN stores ON shipments.store_id = stores.store_id
-         WHERE shipments.shipment_id = ?"
-    );
-
-    $stmt->bind_param("i", $shipmentId);
-    $stmt->execute();
-    $shipment = $stmt->get_result()->fetch_assoc();
-    $stmt->close();
-
-    return $shipment ?: null;
-}
-
-
-$shipment = load_shipment($conn, $shipmentId);
-
-if (!$shipment) {
-    die("Shipment not found.");
-}
-
-
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    $conn->begin_transaction();
 
     try {
 
-        $conn->begin_transaction();
+        // Serialize concurrent receiving and add-item requests on the shipment row.
+        $locked = sh_find($id, true);
 
+        if (!$locked || !sh_can_receive($locked)) {
 
-        // Lock the shipment row so two people cannot receive it twice.
-        $stmt = $conn->prepare(
-            "SELECT received_date, store_id
-             FROM shipments
-             WHERE shipment_id = ?
-             FOR UPDATE"
-        );
-        $stmt->bind_param("i", $shipmentId);
-        $stmt->execute();
-        $locked = $stmt->get_result()->fetch_assoc();
-        $stmt->close();
+            throw new DomainException('Shipment is not accessible or has already been closed.');
 
-        if ($locked["received_date"] !== null) {
-            throw new Exception("This shipment was already received.");
         }
 
-
-        $stmt = $conn->prepare(
-            "SELECT product_id, quantity_planned
-             FROM shipment_items
-             WHERE shipment_id = ?"
-        );
-        $stmt->bind_param("i", $shipmentId);
-        $stmt->execute();
-        $items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-        $stmt->close();
+        $items = sh_items($id, true);
 
         if (!$items) {
-            throw new Exception("This shipment has no products. Add products before receiving it.");
+
+            throw new DomainException('Add at least one shipment item first.');
+
         }
 
+        if (!is_array($submitted) || count($submitted) !== count($items)) {
 
-        // Add each item to the store's stock. The unique (store_id, product_id)
-        // key turns the insert into an update when the store already carries it.
-        $stmt = $conn->prepare(
-            "INSERT INTO inventory (store_id, product_id, quantity)
-             VALUES (?, ?, ?)
-             ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)"
-        );
+            throw new DomainException('Enter a received quantity for every current shipment item.');
+
+        }
+
+        $quantities = [];
+
+        $total = 0;
 
         foreach ($items as $item) {
-            $stmt->bind_param(
-                "iii",
-                $locked["store_id"],
-                $item["product_id"],
-                $item["quantity_planned"]
-            );
-            $stmt->execute();
+
+            $itemId = (int)$item['shipment_item_id'];
+
+            $planned = (int)$item['quantity_planned'];
+
+            if ((int)$item['quantity_received'] !== 0) {
+
+                throw new DomainException('This shipment already has recorded receipts. Review the existing data before proceeding.');
+
+            }
+
+            $qty = sh_int($submitted[$itemId] ?? null, 0);
+
+            if ($qty === false || $planned <= 0 || $qty > $planned) {
+
+                throw new DomainException('Received quantities must be whole numbers between zero and the planned quantity.');
+
+            }
+
+            $quantities[$itemId] = $qty;
+
+            $total += $qty;
+
         }
 
+        if ($total === 0) {
+
+            throw new DomainException('At least one unit must be received. Leave the shipment open if nothing arrived.');
+
+        }
+
+        $storeId = (int)$locked['store_id'];
+
+        foreach ($items as $item) {
+
+            $itemId = (int)$item['shipment_item_id'];
+
+            $productId = (int)$item['product_id'];
+
+            $qty = $quantities[$itemId];
+
+            $stmt = sh_query('UPDATE shipment_items SET quantity_received = ? WHERE shipment_item_id = ? AND shipment_id = ?', 'iii', $qty, $itemId, $id);
+
+            $stmt->close();
+
+            if ($qty > 0) {
+
+                // UNIQUE(store_id, product_id) is required for this upsert.
+                $stmt = sh_query('INSERT INTO inventory (store_id, product_id, quantity) VALUES (?, ?, ?)
+                    ON DUPLICATE KEY UPDATE quantity = quantity + ?', 'iiii', $storeId, $productId, $qty, $qty);
+
+                $stmt->close();
+
+            }
+
+        }
+
+        $stmt = sh_query("UPDATE shipments SET received_date = NOW()
+            WHERE shipment_id = ? AND received_date IS NULL", 'i', $id);
+
+        $changed = $stmt->affected_rows;
+
         $stmt->close();
 
+        if ($changed !== 1) {
 
-        // The whole shipment arrives, so received matches planned.
-        $stmt = $conn->prepare(
-            "UPDATE shipment_items
-             SET quantity_received = quantity_planned
-             WHERE shipment_id = ?"
-        );
-        $stmt->bind_param("i", $shipmentId);
-        $stmt->execute();
-        $stmt->close();
+            throw new DomainException('Shipment could not be closed.');
 
-
-        $stmt = $conn->prepare(
-            "UPDATE shipments
-             SET received_date = NOW()
-             WHERE shipment_id = ?"
-        );
-        $stmt->bind_param("i", $shipmentId);
-        $stmt->execute();
-        $stmt->close();
-
+        }
 
         $conn->commit();
 
-        header("Location: details.php?id=" . $shipmentId . "&received=1");
-        exit;
+        sh_redirect($id);
 
-    } catch (Throwable $error) {
+    } catch (Throwable $e) {
 
         $conn->rollback();
 
-        $message = "Shipment not received. " . $error->getMessage();
+        $message = sh_error($e);
 
-        // Reload in case another user received it meanwhile.
-        $shipment = load_shipment($conn, $shipmentId);
     }
+
 }
 
+$shipment = sh_require($id);
 
-// Preview: each item with the store's stock before and after receiving.
-$stmt = $conn->prepare(
-    "SELECT
-        products.product_name,
-        shipment_items.quantity_planned,
-        inventory.quantity AS on_hand
-     FROM shipment_items
-     JOIN products ON products.product_id = shipment_items.product_id
-     LEFT JOIN inventory
-        ON inventory.store_id = ?
-       AND inventory.product_id = shipment_items.product_id
-     WHERE shipment_items.shipment_id = ?
-     ORDER BY products.product_name"
-);
-$stmt->bind_param("ii", $shipment["store_id"], $shipmentId);
-$stmt->execute();
-$items = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-$stmt->close();
+$items = sh_items($id);
 
-$alreadyReceived = $shipment["status"] === "Received";
-$totalUnits = array_sum(array_column($items, "quantity_planned"));
-
-
-render_header("Receive shipment #" . $shipmentId, "shipments");
+sh_header('Receive Shipment #' . $id);
 
 ?>
 
-<header class="page-head">
-    <div>
-        <a class="crumb" href="details.php?id=<?php echo $shipmentId; ?>">Shipment #<?php echo $shipmentId; ?></a>
-        <h1>Receive shipment</h1>
-        <p class="page-head__sub">
-            From <?php echo e($shipment["supplier_name"]); ?> to <?php echo e($shipment["store_name"]); ?>.
-            Receiving adds these units to the store's inventory.
-        </p>
-    </div>
-</header>
+<p>
+    <strong>
+        Supplier:
+    </strong>
 
-<?php render_flash($message, false); ?>
+    <?= sh_h($shipment['supplier_name']) ?>
+</p>
 
-<?php if ($alreadyReceived) { ?>
+<p>
+    <strong>
+        Destination:
+    </strong>
 
-    <section class="panel">
-        <div class="empty">
-            <strong>This shipment was already received.</strong>
-            <a href="details.php?id=<?php echo $shipmentId; ?>">View the shipment</a>.
-        </div>
-    </section>
+    <?= sh_h($shipment['store_name']) ?>
+</p>
 
-<?php } elseif (!$items) { ?>
+<p>
+    <strong>
+        Status:
+    </strong>
 
-    <section class="panel">
-        <div class="empty">
-            <strong>This shipment has no products yet.</strong>
-            <a href="add_item.php?shipment_id=<?php echo $shipmentId; ?>">Add products</a> before receiving it.
-        </div>
-    </section>
+    <?= sh_h($shipment['status']) ?>
+</p>
 
-<?php } else { ?>
+<?php if ($message): ?>
 
-    <section class="panel">
-        <div class="panel__head">
-            <h2>Stock after receiving</h2>
-            <p><?php echo number_format($totalUnits); ?> units into <?php echo e($shipment["store_name"]); ?></p>
-        </div>
+    <p class="flash flash--error" role="alert">
+        <?= sh_h($message) ?>
+    </p>
 
-        <div class="table-wrap">
+<?php endif; ?>
+
+<?php if (!sh_can_receive($shipment)): ?>
+
+    <p>
+        This shipment is closed or cannot be received.
+    </p>
+
+<?php elseif (!$items): ?>
+
+    <p>
+        Add shipment items before receiving.
+    </p>
+
+<?php else: ?>
+
+    <p>
+        Enter the actual quantities received. This is a one-time final receipt. Shortages are recorded, and the shipment is closed; additional deliveries require a separate shipment. Inventory increases only by the actual quantity received.
+    </p>
+
+    <form class="form panel panel__body" method="POST" onsubmit="return confirm('Finalize this shipment and update inventory?');">
+        <?php sh_token(); ?>
+
+        <div class="panel table-wrap">
             <table class="table">
-                <thead>
-                    <tr>
-                        <th>Product</th>
-                        <th class="num">On hand now</th>
-                        <th class="num">Arriving</th>
-                        <th>After receiving</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($items as $item) {
-                        $now = (int) ($item["on_hand"] ?? 0);
-                        $after = $now + (int) $item["quantity_planned"]; ?>
-                        <tr>
-                            <td>
-                                <span class="cell-main"><?php echo e($item["product_name"]); ?></span>
-                                <?php if ($item["on_hand"] === null) { ?>
-                                    <span class="cell-sub">New to this store</span>
-                                <?php } ?>
-                            </td>
-                            <td class="num"><?php echo $now; ?></td>
-                            <td class="num">+<?php echo number_format($item["quantity_planned"]); ?></td>
-                            <td>
-                                <span class="qty">
-                                    <span class="qty__num"><?php echo $after; ?></span>
-                                    <?php echo stock_gauge($after); ?>
-                                </span>
-                            </td>
-                        </tr>
-                    <?php } ?>
-                </tbody>
-            </table>
+            <tr>
+                <th>
+                    Product
+                </th>
+
+                <th>
+                    Planned
+                </th>
+
+                <th>
+                    Actual Received
+                </th>
+
+            </tr>
+
+            <?php foreach ($items as $item): ?>
+
+                <tr>
+                    <td>
+                        <?= sh_h($item['product_name']) ?>
+                    </td>
+
+                    <td>
+                        <?= (int)$item['quantity_planned'] ?>
+                    </td>
+
+                    <td>
+                        <input
+                            class="input"
+                            aria-label="Received quantity for <?= sh_h($item['product_name']) ?>"
+                            type="number"
+                            name="received[<?= (int)$item['shipment_item_id'] ?>]"
+                            min="0"
+                            max="<?= (int)$item['quantity_planned'] ?>"
+                            step="1"
+                            value="<?= (int)$item['quantity_planned'] ?>"
+                            required
+                        >
+                    </td>
+
+                </tr>
+
+            <?php endforeach; ?>
+
+        </table>
         </div>
 
-        <form class="panel__body form-actions" method="POST" style="border-top:1px solid var(--rule-soft)">
-            <button class="btn" type="submit">Receive shipment</button>
-            <a class="btn btn--ghost" href="details.php?id=<?php echo $shipmentId; ?>">Cancel</a>
-        </form>
-    </section>
+        <br>
 
-<?php } ?>
+        <button class="btn" type="submit">
+            Confirm Receipt
+        </button>
 
-<?php render_footer(); ?>
+    </form>
+
+<?php endif; ?>
+
+<p>
+    <a href="details.php?id=<?= $id ?>">
+        Back to Shipment
+    </a>
+
+</p>
+
+<?php sh_footer(); ?>

@@ -6,13 +6,13 @@
  * Optional GET filters: store (store_id), status (out|low|medium|ok), q (product name).
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 
-$storeFilter = intval($_GET["store"] ?? 0);
-$statusFilter = $_GET["status"] ?? "";
-$search = trim($_GET["q"] ?? "");
+$storeFilter = input_id($_GET, "store", true);
+$statusFilter = input_string($_GET, "status");
+$search = trim(input_string($_GET, "q"));
 
 // Each status maps to the same quantity bands used by stock_band().
 $statusRanges = [
@@ -30,12 +30,13 @@ if (!isset($statusRanges[$statusFilter])) {
 $stores = $conn->query(
     "SELECT store_id, store_name
      FROM stores
+     WHERE " . store_scope_sql() . "
      ORDER BY store_name"
 );
 
 
 // Build the WHERE clause from whichever filters are set; all values are bound.
-$where = [];
+$where = [store_scope_sql()];
 $types = "";
 $params = [];
 
@@ -131,7 +132,7 @@ render_header("Inventory", "inventory");
         <div class="field">
             <label for="store">Store</label>
             <select class="select" id="store" name="store">
-                <option value="">All stores</option>
+                <option value="">Assigned stores</option>
                 <?php while ($store = $stores->fetch_assoc()) { ?>
                     <option value="<?php echo (int) $store["store_id"]; ?>" <?php echo $storeFilter === (int) $store["store_id"] ? "selected" : ""; ?>>
                         <?php echo e($store["store_name"]); ?>
@@ -169,7 +170,7 @@ render_header("Inventory", "inventory");
         <div class="empty">
             <?php if ($isFiltered) { ?>
                 <strong>No inventory matches these filters.</strong>
-                <a href="view.php">Clear the filters</a> to see every store.
+                <a href="view.php">Clear the filters</a> to see your assigned stores.
             <?php } else { ?>
                 <strong>No products are stocked yet.</strong>
                 <a href="add.php">Stock a product</a> at a store to start tracking it.

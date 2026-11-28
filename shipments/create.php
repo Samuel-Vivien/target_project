@@ -1,151 +1,180 @@
 <?php
 
-require_once "../config/database.php";
-require_once "../includes/layout.php";
+/**
+ * Create a planned shipment for an authorized store and active supplier.
+ */
 
-$message = "";
+require_once __DIR__ . '/_common.php';
 
-$suppliers = $conn->query(
-    "SELECT supplier_id, supplier_name
-     FROM suppliers
-     WHERE active = 1
-     ORDER BY supplier_name"
-);
+$message = '';
 
-$stores = $conn->query(
-    "SELECT store_id, store_name
-     FROM stores
-     ORDER BY store_name"
-);
+$suppliers = sh_rows('SELECT supplier_id, supplier_name FROM suppliers WHERE active = 1 ORDER BY supplier_name');
 
+$stores = sh_rows('SELECT store_id, store_name FROM stores WHERE store_id = ? OR district_id = ? ORDER BY store_name', 'ii', $allowedStore, $allowedDistrict);
 
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-    $supplierId =
-        intval($_POST["supplier_id"]);
+    verify_csrf();
 
-    $storeId =
-        intval($_POST["store_id"]);
+    $supplierId = sh_int($_POST['supplier_id'] ?? null);
 
-    $plannedDate =
-        $_POST["planned_date"];
+    $storeId = sh_int($_POST['store_id'] ?? null);
 
-    $trackingNumber =
-        trim($_POST["tracking_number"]);
+    $date = $_POST['planned_date'] ?? '';
 
-    $stmt = $conn->prepare(
-        "INSERT INTO shipments
-        (
-            supplier_id,
-            store_id,
-            planned_date,
-            tracking_number
-        )
-        VALUES (?, ?, ?, ?)"
-    );
+    $tracking = $_POST['tracking_number'] ?? '';
 
-    $stmt->bind_param(
-        "iiss",
-        $supplierId,
-        $storeId,
-        $plannedDate,
-        $trackingNumber
-    );
+    if (!is_string($date) || !preg_match('/^([0-9]{4})-([0-9]{2})-([0-9]{2})$/D', $date, $parts) ||
+        (int)$parts[1] < 1000 || !checkdate((int)$parts[2], (int)$parts[3], (int)$parts[1]) ||
+        $supplierId === false || $storeId === false || !is_string($tracking) || strlen(trim($tracking)) > 100) {
 
-
-    if (try_execute($stmt)) {
-
-        $shipmentId =
-            $conn->insert_id;
-
-        header(
-            "Location: details.php?id="
-            . $shipmentId
-            . "&created=1"
-        );
-
-        exit;
+        $message = 'Enter a valid supplier, store, arrival date and tracking number (max 100 bytes).';
 
     } else {
 
-        $message =
-            "The shipment wasn't created. Check the supplier, store, and arrival date, then try again.";
+        require_store_access($user, $storeId);
+
+        $tracking = trim($tracking);
+
+        if ($tracking === '') {
+
+            $tracking = null;
+
+        }
+
+        try {
+
+            // The INSERT itself verifies the destination scope and active supplier.
+            $stmt = sh_query("INSERT INTO shipments (supplier_id, store_id, planned_date, tracking_number)
+                SELECT su.supplier_id, s.store_id, ?, ?
+                FROM suppliers su CROSS JOIN stores s
+                WHERE su.supplier_id = ? AND su.active = 1 AND s.store_id = ?
+                  AND (s.store_id = ? OR s.district_id = ?)",
+                'ssiiii', $date, $tracking, $supplierId, $storeId, $allowedStore, $allowedDistrict);
+
+            $inserted = $stmt->affected_rows;
+
+            $id = (int)$conn->insert_id;
+
+            $stmt->close();
+
+            if ($inserted !== 1) {
+
+                throw new DomainException('Supplier or destination is unavailable.');
+
+            }
+
+            sh_redirect($id);
+
+        } catch (Throwable $e) {
+
+            $message = sh_error($e);
+
+        }
 
     }
 
 }
 
-
-render_header("Plan shipment", "shipments");
+sh_header('Create Shipment');
 
 ?>
 
-<header class="page-head">
-    <div>
-        <a class="crumb" href="view.php">Shipments</a>
-        <h1>Plan shipment</h1>
-        <p class="page-head__sub">Set where it's going and when. You'll add products on the next screen.</p>
-    </div>
-</header>
+<?php if ($message): ?>
 
-<?php render_flash($message, false); ?>
+    <p class="flash flash--error" role="alert">
+        <?= sh_h($message) ?>
+    </p>
 
-<div class="form-layout form-layout--single">
+<?php endif; ?>
 
-    <section class="panel">
-        <form class="form panel__body" method="POST">
+<?php if (!$stores || !$suppliers): ?>
 
-            <div class="form-row">
+    <p>
+        No authorized stores or active suppliers are available.
+    </p>
 
-                <div class="field">
-                    <label for="supplier_id">Supplier</label>
-                    <select class="select" id="supplier_id" name="supplier_id" required>
-                        <option value="">Choose a supplier</option>
-                        <?php while ($supplier = $suppliers->fetch_assoc()) { ?>
-                            <option value="<?php echo (int) $supplier["supplier_id"]; ?>">
-                                <?php echo e($supplier["supplier_name"]); ?>
-                            </option>
-                        <?php } ?>
-                    </select>
-                    <span class="field__hint">Only active suppliers are listed.</span>
-                </div>
+<?php else: ?>
 
-                <div class="field">
-                    <label for="store_id">Destination store</label>
-                    <select class="select" id="store_id" name="store_id" required>
-                        <option value="">Choose a store</option>
-                        <?php while ($store = $stores->fetch_assoc()) { ?>
-                            <option value="<?php echo (int) $store["store_id"]; ?>">
-                                <?php echo e($store["store_name"]); ?>
-                            </option>
-                        <?php } ?>
-                    </select>
-                </div>
+    <form class="form panel panel__body" method="POST">
+        <?php sh_token(); ?>
 
-            </div>
+        <label>
+            Supplier:
+            <select class="select" name="supplier_id" required>
+                <option value="">
+                    Select Supplier
+                </option>
 
-            <div class="form-row">
+                <?php foreach ($suppliers as $s): ?>
 
-                <div class="field">
-                    <label for="planned_date">Planned arrival</label>
-                    <input class="input" type="date" id="planned_date" name="planned_date" required>
-                </div>
+                    <option value="<?= (int)$s['supplier_id'] ?>">
+                        <?= sh_h($s['supplier_name']) ?>
+                    </option>
 
-                <div class="field">
-                    <label for="tracking_number">Tracking number <span class="optional">(optional)</span></label>
-                    <input class="input" type="text" id="tracking_number" name="tracking_number">
-                </div>
+                <?php endforeach; ?>
 
-            </div>
+            </select>
 
-            <div class="form-actions">
-                <button class="btn" type="submit">Plan shipment</button>
-                <a class="btn btn--ghost" href="view.php">Cancel</a>
-            </div>
+        </label>
 
-        </form>
-    </section>
+        <br><br>
 
-</div>
+        <label>
+            Destination Store:
+            <select class="select" name="store_id" required>
+                <option value="">
+                    Select Store
+                </option>
 
-<?php render_footer(); ?>
+                <?php foreach ($stores as $s): ?>
+
+                    <option value="<?= (int)$s['store_id'] ?>" <?= count($stores) === 1 ? 'selected' : '' ?>>
+                        <?= sh_h($s['store_name']) ?>
+                    </option>
+
+                <?php endforeach; ?>
+
+            </select>
+
+        </label>
+
+        <br><br>
+
+        <label>
+            Planned Arrival Date:
+            <input
+                class="input"
+                type="date"
+                name="planned_date"
+                required
+            >
+        </label>
+
+        <br><br>
+
+        <label>
+            Tracking Number:
+            <input
+                class="input"
+                type="text"
+                name="tracking_number"
+                maxlength="100"
+            >
+        </label>
+
+        <br><br>
+
+        <button class="btn" type="submit">
+            Create Shipment
+        </button>
+
+    </form>
+
+<?php endif; ?>
+
+<p>
+    Planning does not change inventory.
+</p>
+
+<?php sh_footer(); ?>

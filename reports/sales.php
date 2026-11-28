@@ -8,13 +8,13 @@
  * time of sale), so it matches the line items exactly.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 require_once "../includes/charts.php";
 
 
 // Default range: from the first order to today.
-$bounds = $conn->query("SELECT DATE(MIN(order_date)) AS first_day FROM orders")->fetch_assoc();
+$bounds = $conn->query("SELECT DATE(MIN(order_date)) AS first_day FROM orders WHERE " . store_scope_sql("orders.store_id") . "")->fetch_assoc();
 
 $defaultFrom = $bounds["first_day"] ?? date("Y-m-d");
 $defaultTo = date("Y-m-d");
@@ -28,8 +28,8 @@ function valid_date(?string $value, string $fallback): string
     return ($date && $date->format("Y-m-d") === $value) ? $value : $fallback;
 }
 
-$from = valid_date($_GET["from"] ?? null, $defaultFrom);
-$to = valid_date($_GET["to"] ?? null, $defaultTo);
+$from = valid_date(input_string($_GET, "from"), $defaultFrom);
+$to = valid_date(input_string($_GET, "to"), $defaultTo);
 
 if ($from > $to) {
     [$from, $to] = [$to, $from];
@@ -47,7 +47,7 @@ $stmt = $conn->prepare(
         COALESCE(SUM(order_items.quantity), 0) AS units
      FROM orders
      JOIN order_items ON order_items.order_id = orders.order_id
-     WHERE orders.order_date >= ? AND orders.order_date < ?"
+     WHERE orders.order_date >= ? AND orders.order_date < ? AND " . store_scope_sql("orders.store_id") . ""
 );
 $stmt->bind_param("ss", $from, $toExclusive);
 $stmt->execute();
@@ -69,6 +69,7 @@ $stmt = $conn->prepare(
        AND orders.order_date >= ? AND orders.order_date < ?
      LEFT JOIN order_items
         ON order_items.order_id = orders.order_id
+     WHERE " . store_scope_sql() . "
      GROUP BY stores.store_id, stores.store_name
      ORDER BY value DESC, stores.store_name"
 );
@@ -99,7 +100,7 @@ $stmt = $conn->prepare(
         SELECT order_items.product_id, order_items.quantity, order_items.unit_price
         FROM order_items
         JOIN orders ON orders.order_id = order_items.order_id
-        WHERE orders.order_date >= ? AND orders.order_date < ?
+        WHERE orders.order_date >= ? AND orders.order_date < ? AND " . store_scope_sql("orders.store_id") . "
      ) AS sold
         ON sold.product_id = products.product_id
      GROUP BY categories.category_id, categories.category_name
@@ -128,7 +129,7 @@ $stmt = $conn->prepare(
      FROM order_items
      JOIN orders ON orders.order_id = order_items.order_id
      JOIN products ON products.product_id = order_items.product_id
-     WHERE orders.order_date >= ? AND orders.order_date < ?
+     WHERE orders.order_date >= ? AND orders.order_date < ? AND " . store_scope_sql("orders.store_id") . "
      GROUP BY products.product_id, products.product_name
      ORDER BY value DESC, revenue DESC
      LIMIT 8"
@@ -158,7 +159,7 @@ $stmt = $conn->prepare(
      FROM customers
      JOIN orders ON orders.customer_id = customers.customer_id
      JOIN order_items ON order_items.order_id = orders.order_id
-     WHERE orders.order_date >= ? AND orders.order_date < ?
+     WHERE orders.order_date >= ? AND orders.order_date < ? AND " . store_scope_sql("orders.store_id") . "
      GROUP BY customers.customer_id, customers.first_name, customers.last_name, customers.email
      ORDER BY spend DESC
      LIMIT 10"

@@ -6,7 +6,7 @@
  * supplier's price list.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 require_once "../includes/charts.php";
 
@@ -17,12 +17,12 @@ $spendRows = $conn->query(
         suppliers.supplier_name,
         suppliers.active,
         COUNT(DISTINCT shipments.shipment_id) AS shipment_count,
-        COALESCE(SUM(shipment_items.quantity_planned * shipment_items.unit_cost), 0) AS spend,
+        COALESCE(SUM((CASE WHEN shipments.received_date IS NOT NULL THEN shipment_items.quantity_received ELSE shipment_items.quantity_planned END) * shipment_items.unit_cost), 0) AS spend,
         COALESCE(SUM(CASE WHEN shipments.received_date IS NOT NULL
-                          THEN shipment_items.quantity_planned * shipment_items.unit_cost END), 0) AS received_spend,
+                          THEN shipment_items.quantity_received * shipment_items.unit_cost END), 0) AS received_spend,
         COALESCE(SUM(shipment_items.quantity_planned), 0) AS units
      FROM suppliers
-     LEFT JOIN shipments ON shipments.supplier_id = suppliers.supplier_id
+     LEFT JOIN shipments ON shipments.supplier_id = suppliers.supplier_id AND " . store_scope_sql("shipments.store_id") . "
      LEFT JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
      GROUP BY suppliers.supplier_id, suppliers.supplier_name, suppliers.active
      ORDER BY spend DESC, suppliers.supplier_name"
@@ -52,7 +52,8 @@ $marginRows = $conn->query(
      FROM products
      JOIN supplier_products ON supplier_products.product_id = products.product_id
      GROUP BY products.product_id, products.product_name, products.price
-     ORDER BY (products.price - MIN(supplier_products.unit_cost)) / products.price DESC"
+     HAVING MIN(supplier_products.unit_cost) IS NOT NULL
+     ORDER BY (products.price - MIN(supplier_products.unit_cost)) / NULLIF(products.price, 0) DESC"
 )->fetch_all(MYSQLI_ASSOC);
 
 $byMargin = array_map(fn ($row) => [
@@ -96,7 +97,7 @@ render_header("Suppliers & margins report", "report-purchasing");
 <header class="page-head">
     <div>
         <h1>Suppliers &amp; margins</h1>
-        <p class="page-head__sub">What we spend with each supplier and what we earn on what they sell us.</p>
+        <p class="page-head__sub">Supplier costs and margins. Shipment totals use your assigned stores and known costs; receipts use actual quantities.</p>
         <ul class="facts">
             <li><strong><?php echo money($totalSpend); ?></strong> shipped or planned</li>
             <li><strong><?php echo money($receivedSpend); ?></strong> received</li>
@@ -133,7 +134,7 @@ render_header("Suppliers & margins report", "report-purchasing");
                 </thead>
                 <tbody>
                     <?php foreach ($priceList as $row) {
-                        $unitMargin = $row["price"] - $row["unit_cost"]; ?>
+                        $unitMargin = $row["unit_cost"] === null ? null : $row["price"] - $row["unit_cost"]; ?>
                         <tr>
                             <td>
                                 <span class="cell-main"><?php echo e($row["supplier_name"]); ?></span>
@@ -143,7 +144,7 @@ render_header("Suppliers & margins report", "report-purchasing");
                             <td class="num"><?php echo money($row["unit_cost"]); ?></td>
                             <td class="num"><?php echo money($row["price"]); ?></td>
                             <td class="num"><?php echo money($unitMargin); ?></td>
-                            <td class="num cell-main"><?php echo $row["price"] > 0 ? $percent($unitMargin / $row["price"] * 100) : "n/a"; ?></td>
+                            <td class="num cell-main"><?php echo $unitMargin !== null && $row["price"] > 0 ? $percent($unitMargin / $row["price"] * 100) : "n/a"; ?></td>
                         </tr>
                     <?php } ?>
                 </tbody>

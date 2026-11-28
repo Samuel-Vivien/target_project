@@ -4,7 +4,7 @@
  * List stores and their locations alphabetically by store name, with stock totals.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 // Retrieve locations in alphabetical order with a summary of what each one stocks.
@@ -23,6 +23,7 @@ $sql = "
         ON inventory.store_id = stores.store_id
     LEFT JOIN products
         ON products.product_id = inventory.product_id
+    WHERE " . store_scope_sql() . "
     GROUP BY
         stores.store_id,
         stores.store_name,
@@ -41,7 +42,7 @@ render_header("Stores", "stores");
 <header class="page-head">
     <div>
         <h1>Stores</h1>
-        <p class="page-head__sub">Every location and what it has on its shelves.</p>
+        <p class="page-head__sub">Your assigned locations and what they have on their shelves.</p>
     </div>
 </header>
 

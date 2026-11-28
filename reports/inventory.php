@@ -5,7 +5,7 @@
  * and a restock plan that counts shipments already on the way.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 require_once "../includes/charts.php";
 
@@ -20,6 +20,7 @@ $bandRows = $conn->query(
         COALESCE(SUM(inventory.quantity > 15), 0) AS ok_count
      FROM stores
      LEFT JOIN inventory ON inventory.store_id = stores.store_id
+     WHERE " . store_scope_sql() . "
      GROUP BY stores.store_id, stores.store_name
      ORDER BY stores.store_name"
 )->fetch_all(MYSQLI_ASSOC);
@@ -45,7 +46,7 @@ $result = $conn->query(
         COALESCE(SUM(inventory.quantity), 0) AS units
      FROM categories
      LEFT JOIN products ON products.category_id = categories.category_id
-     LEFT JOIN inventory ON inventory.product_id = products.product_id
+     LEFT JOIN inventory ON inventory.product_id = products.product_id AND " . store_scope_sql("inventory.store_id") . "
      GROUP BY categories.category_id, categories.category_name
      ORDER BY value DESC"
 );
@@ -67,7 +68,8 @@ $totals = $conn->query(
         COALESCE(SUM(inventory.quantity * products.price), 0) AS retail_value,
         COALESCE(SUM(inventory.quantity <= 5), 0) AS restock_rows
      FROM inventory
-     JOIN products ON products.product_id = inventory.product_id"
+     JOIN products ON products.product_id = inventory.product_id
+     WHERE " . store_scope_sql("inventory.store_id") . ""
 )->fetch_assoc();
 
 
@@ -108,17 +110,17 @@ $restock = $conn->query(
           )
      ) AS best
         ON best.product_id = inventory.product_id
-     WHERE inventory.quantity <= 5
+     WHERE inventory.quantity <= 5 AND " . store_scope_sql() . "
      ORDER BY projected, inventory.quantity, products.product_name"
 )->fetch_all(MYSQLI_ASSOC);
 
 
-// Products no store carries at all.
+// Products none of the assigned stores carry.
 $unstocked = $conn->query(
     "SELECT products.product_name, categories.category_name
      FROM products
      JOIN categories ON categories.category_id = products.category_id
-     LEFT JOIN inventory ON inventory.product_id = products.product_id
+     LEFT JOIN inventory ON inventory.product_id = products.product_id AND " . store_scope_sql("inventory.store_id") . "
      WHERE inventory.inventory_id IS NULL
      ORDER BY products.product_name"
 )->fetch_all(MYSQLI_ASSOC);
@@ -157,7 +159,7 @@ render_header("Inventory health report", "report-inventory");
         <?php if (!$restock) { ?>
             <div class="empty">
                 <strong>Nothing needs restocking.</strong>
-                Every store has more than 5 units of each product it carries.
+                Every assigned store has more than 5 units of each product it carries.
             </div>
         <?php } else { ?>
             <div class="table-wrap">

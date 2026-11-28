@@ -4,7 +4,7 @@
  * List suppliers alphabetically, with how many products each one supplies.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 $sql = "

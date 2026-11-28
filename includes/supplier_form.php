@@ -33,19 +33,26 @@ function blank_supplier(): array
 function read_supplier_post(): array
 {
     $supplier = [
-        "supplier_name" => trim($_POST["supplier_name"] ?? ""),
-        "contact_name" => trim($_POST["contact_name"] ?? ""),
-        "email" => trim($_POST["email"] ?? ""),
-        "phone" => trim($_POST["phone"] ?? ""),
-        "city" => trim($_POST["city"] ?? ""),
-        "state" => trim($_POST["state"] ?? ""),
+        "supplier_name" => trim(input_string($_POST, "supplier_name")),
+        "contact_name" => trim(input_string($_POST, "contact_name")),
+        "email" => trim(input_string($_POST, "email")),
+        "phone" => trim(input_string($_POST, "phone")),
+        "city" => trim(input_string($_POST, "city")),
+        "state" => trim(input_string($_POST, "state")),
         "active" => isset($_POST["active"]) ? 1 : 0,
     ];
 
     $costs = [];
 
-    foreach ((array) ($_POST["cost"] ?? []) as $productId => $cost) {
-        $costs[(int) $productId] = trim((string) $cost);
+    $submittedCosts = $_POST["cost"] ?? [];
+    if (!is_array($submittedCosts)) {
+        http_response_code(400);
+        exit("Invalid price list.");
+    }
+
+    foreach ($submittedCosts as $productId => $cost) {
+        $id = input_id(["id" => (string) $productId], "id");
+        $costs[$id] = trim(input_string(["cost" => $cost], "cost"));
     }
 
     $error = "";
@@ -58,10 +65,17 @@ function read_supplier_post(): array
         $error = "Enter the state in 50 characters or fewer.";
     } else {
         foreach ($costs as $cost) {
-            if ($cost !== "" && (!is_numeric($cost) || (float) $cost < 0)) {
+            if ($cost !== "" && (!preg_match('/^\d{1,8}(\.\d{1,2})?$/D', $cost))) {
                 $error = "Unit costs must be numbers of 0 or more. Leave a cost blank if the supplier doesn't sell that product.";
                 break;
             }
+        }
+    }
+
+    foreach (["supplier_name" => 150, "contact_name" => 100, "email" => 150, "phone" => 25, "city" => 100, "state" => 50] as $field => $limit) {
+        if (mb_strlen($supplier[$field]) > $limit) {
+            $error = "Supplier details exceed the allowed field length.";
+            break;
         }
     }
 
@@ -73,7 +87,8 @@ function read_supplier_post(): array
  * Insert or update a supplier and its price list in one transaction.
  *
  * Existing price-list rows are updated in place so their supplier_sku and
- * lead_time_days are kept; rows whose cost was cleared are removed.
+ * lead_time_days are kept; rows whose cost was cleared are removed, while
+ * unpriced mappings (NULL unit_cost) are left alone.
  *
  * @param int|null $supplierId NULL to insert a new supplier.
  * @return int The supplier's ID.
@@ -145,7 +160,8 @@ function save_supplier(mysqli $conn, ?int $supplierId, array $supplier, array $c
              ON DUPLICATE KEY UPDATE unit_cost = VALUES(unit_cost)"
         );
         $remove = $conn->prepare(
-            "DELETE FROM supplier_products WHERE supplier_id = ? AND product_id = ?"
+            "DELETE FROM supplier_products
+             WHERE supplier_id = ? AND product_id = ? AND unit_cost IS NOT NULL"
         );
 
         foreach ($costs as $productId => $cost) {
@@ -179,6 +195,7 @@ function render_supplier_form(array $supplier, array $costs, array $products, st
 {
     ?>
     <form class="stack" method="POST">
+        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
         <section class="panel">
             <div class="panel__head">
@@ -234,7 +251,7 @@ function render_supplier_form(array $supplier, array $costs, array $products, st
         <section class="panel">
             <div class="panel__head">
                 <h2>Price list</h2>
-                <p>Enter what this supplier charges per unit. Leave blank for products they don't sell.</p>
+                <p>Enter what this supplier charges per unit. Leave blank for products they don't sell. Existing products with an unknown cost are kept.</p>
             </div>
 
             <div class="table-wrap">

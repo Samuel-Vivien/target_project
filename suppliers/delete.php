@@ -11,15 +11,22 @@
  * back, and the list says why.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
+if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+    header("Allow: POST");
+    http_response_code(405);
+    exit("Method not allowed.");
+}
 
-if (!isset($_GET["id"])) {
+
+
+if (!isset($_POST["id"])) {
     die("Supplier ID not provided.");
 }
 
-$supplierId = intval($_GET["id"]);
+$supplierId = input_id($_POST, "id");
 
 $conn->begin_transaction();
 

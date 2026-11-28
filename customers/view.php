@@ -4,7 +4,7 @@
  * List customers alphabetically by last name, then first name, with order totals.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 // Keep the directory ordered by surname, then given name.
@@ -21,6 +21,7 @@ $sql = "
     FROM customers
     LEFT JOIN orders
         ON orders.customer_id = customers.customer_id
+        AND " . store_scope_sql("orders.store_id") . "
     LEFT JOIN order_items
         ON order_items.order_id = orders.order_id
     GROUP BY

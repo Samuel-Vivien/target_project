@@ -6,7 +6,7 @@
  * POST updates only the quantity; the store and product stay fixed.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 $message = "";
@@ -16,7 +16,7 @@ if (!isset($_GET["id"])) {
     die("Inventory ID not provided.");
 }
 
-$inventoryId = intval($_GET["id"]);
+$inventoryId = input_id($_GET, "id");
 
 
 // Join display names while selecting the inventory record by its bound ID.
@@ -35,7 +35,7 @@ $stmt = $conn->prepare(
      JOIN products
         ON inventory.product_id = products.product_id
 
-     WHERE inventory.inventory_id = ?"
+     WHERE inventory.inventory_id = ? AND " . store_scope_sql() . ""
 );
 
 $stmt->bind_param(
@@ -53,7 +53,8 @@ $stmt->close();
 
 
 if (!$inventory) {
-    die("Inventory record not found.");
+    http_response_code(404);
+    exit("Inventory record not found or access denied.");
 }
 
 $previousQuantity = (int) $inventory["quantity"];
@@ -62,10 +63,10 @@ $previousQuantity = (int) $inventory["quantity"];
 // Accept a replacement stock count for the selected inventory record.
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $quantity = intval($_POST["quantity"]);
+    $quantity = filter_var($_POST["quantity"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 2147483647]]);
 
     // Zero stock is allowed, but negative stock is rejected.
-    if ($quantity < 0) {
+    if ($quantity === false || $quantity < 0) {
 
         $message = "Quantity can't be negative. Enter 0 or more.";
 
@@ -74,7 +75,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         $stmt = $conn->prepare(
             "UPDATE inventory
              SET quantity = ?
-             WHERE inventory_id = ?"
+             WHERE inventory_id = ? AND " . store_scope_sql("inventory.store_id") . ""
         );
 
         $stmt->bind_param(
@@ -125,6 +126,7 @@ render_header("Update count", "inventory");
         </div>
 
         <form class="form panel__body" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
             <div class="field">
                 <label for="quantity">Units on hand</label>

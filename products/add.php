@@ -4,7 +4,7 @@
  * Display category choices and insert a product on POST.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 // Load category IDs and labels for the product category selector.
@@ -22,20 +22,22 @@ $categoryId = "";
 // Handle form values only on POST; GET displays the form.
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $productName = trim($_POST["product_name"]);
-    $description = trim($_POST["description"]);
-    $price = $_POST["price"];
-    $categoryId = $_POST["category_id"];
+    $productName = trim(input_string($_POST, "product_name"));
+    $description = trim(input_string($_POST, "description"));
+    $price = input_price($_POST, "price");
+    $categoryId = input_id($_POST, "category_id");
 
     // Require nonempty name, price, and category values; empty() also rejects "0".
     if (
         empty($productName) ||
+        mb_strlen($productName) > 150 ||
+        mb_strlen($description) > 255 ||
         empty($price) ||
         empty($categoryId) ||
         !is_numeric($price) ||
         (float) $price <= 0
     ) {
-        $message = "Enter a name, a price above $0, and a category.";
+        $message = "Enter a name up to 150 characters, a description up to 255, a price above $0, and a category.";
     } else {
 
         // Bind submitted values separately from the SQL statement.
@@ -89,10 +91,11 @@ render_header("Add product", "products");
 
     <section class="panel">
         <form class="form panel__body" method="POST" action="">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
             <div class="field">
                 <label for="product_name">Name</label>
-                <input class="input" type="text" id="product_name" name="product_name" value="<?php echo e($productName); ?>" required>
+                <input class="input" type="text" id="product_name" name="product_name" maxlength="150" value="<?php echo e($productName); ?>" required>
             </div>
 
             <div class="field">
