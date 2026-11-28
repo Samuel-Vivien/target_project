@@ -1,327 +1,170 @@
 <?php
 
-require_once "../config/database.php";
+/**
+ * Add a supplier product and its planned quantity to an open shipment.
+ */
 
-$message = "";
+require_once __DIR__ . '/_common.php';
 
+$id = sh_id('shipment_id');
 
-/*
-Make sure shipment ID exists
-*/
-if (!isset($_GET["shipment_id"])) {
-    die("Shipment ID not provided.");
-}
+$shipment = sh_require($id);
 
-$shipmentId = intval(
-    $_GET["shipment_id"]
-);
+$message = '';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
-/*
-Get shipment and its supplier
-*/
-$stmt = $conn->prepare(
-    "SELECT
-        shipments.shipment_id,
-        shipments.supplier_id,
-        suppliers.supplier_name,
-        stores.store_name
+    verify_csrf();
 
-     FROM shipments
+    $productId = sh_int($_POST['product_id'] ?? null);
 
-     JOIN suppliers
-        ON shipments.supplier_id =
-           suppliers.supplier_id
+    $quantity = sh_int($_POST['quantity'] ?? null);
 
-     JOIN stores
-        ON shipments.store_id =
-           stores.store_id
+    if ($productId === false || $quantity === false) {
 
-     WHERE shipments.shipment_id = ?"
-);
-
-$stmt->bind_param(
-    "i",
-    $shipmentId
-);
-
-$stmt->execute();
-
-$result = $stmt->get_result();
-
-$shipment = $result->fetch_assoc();
-
-$stmt->close();
-
-
-if (!$shipment) {
-    die("Shipment not found.");
-}
-
-
-/*
-Get products supplied by this supplier
-*/
-$stmt = $conn->prepare(
-    "SELECT
-        products.product_id,
-        products.product_name,
-        supplier_products.unit_cost
-
-     FROM supplier_products
-
-     JOIN products
-        ON supplier_products.product_id =
-           products.product_id
-
-     WHERE supplier_products.supplier_id = ?
-
-     ORDER BY products.product_name"
-);
-
-$stmt->bind_param(
-    "i",
-    $shipment["supplier_id"]
-);
-
-$stmt->execute();
-
-$products =
-    $stmt->get_result();
-
-
-/*
-Process form
-*/
-if ($_SERVER["REQUEST_METHOD"] == "POST") {
-
-    $productId =
-        intval($_POST["product_id"]);
-
-    $quantity =
-        intval($_POST["quantity"]);
-
-    if ($quantity <= 0) {
-
-        $message =
-            "Quantity must be greater than zero.";
+        $message = 'Select a product and enter a positive whole-number quantity.';
 
     } else {
 
-        /*
-        Get supplier cost
-        */
-        $costStmt = $conn->prepare(
-            "SELECT unit_cost
-             FROM supplier_products
-             WHERE supplier_id = ?
-             AND product_id = ?"
-        );
+        $conn->begin_transaction();
 
-        $costStmt->bind_param(
-            "ii",
-            $shipment["supplier_id"],
-            $productId
-        );
+        try {
 
-        $costStmt->execute();
+            // Lock the parent shipment; receiving uses the same lock.
+            $locked = sh_find($id, true);
 
-        $costResult =
-            $costStmt->get_result();
+            if (!$locked || !sh_can_add($locked)) {
 
-        $supplierProduct =
-            $costResult->fetch_assoc();
-
-        $costStmt->close();
-
-
-        if (!$supplierProduct) {
-
-            $message =
-                "This supplier does not supply that product.";
-
-        } else {
-
-            $unitCost =
-                $supplierProduct["unit_cost"];
-
-
-            /*
-            Add shipment item
-            */
-            $insertStmt = $conn->prepare(
-                "INSERT INTO shipment_items
-                (
-                    shipment_id,
-                    product_id,
-                    quantity_planned,
-                    unit_cost
-                )
-                VALUES (?, ?, ?, ?)"
-            );
-
-            $insertStmt->bind_param(
-                "iiid",
-                $shipmentId,
-                $productId,
-                $quantity,
-                $unitCost
-            );
-
-
-            if ($insertStmt->execute()) {
-
-                $message =
-                    "Product added to shipment successfully!";
-
-            } else {
-
-                $message =
-                    "Unable to add product. It may already exist in this shipment.";
+                throw new DomainException('Shipment is not accessible or is no longer planned.');
 
             }
 
-            $insertStmt->close();
+            // Copy the supplier cost directly in SQL; do not trust a submitted price.
+            $stmt = sh_query('INSERT INTO shipment_items (shipment_id, product_id, quantity_planned, unit_cost)
+                SELECT ?, sp.product_id, ?, sp.unit_cost FROM supplier_products sp
+                WHERE sp.supplier_id = ? AND sp.product_id = ?',
+                'iiii', $id, $quantity, (int)$locked['supplier_id'], $productId);
+
+            $inserted = $stmt->affected_rows;
+
+            $stmt->close();
+
+            if ($inserted !== 1) {
+
+                throw new DomainException('This supplier does not supply the selected product.');
+
+            }
+
+            $conn->commit();
+
+            sh_redirect($id);
+
+        } catch (Throwable $e) {
+
+            $conn->rollback();
+
+            $message = $e instanceof mysqli_sql_exception && $e->getCode() === 1062
+                ? 'This product is already in the shipment.' : sh_error($e);
+
         }
+
     }
+
 }
 
-?>
-<!DOCTYPE html>
+$shipment = sh_require($id);
 
-<html>
+$products = sh_rows('SELECT p.product_id, p.product_name, sp.unit_cost
+    FROM supplier_products sp JOIN products p ON p.product_id = sp.product_id
+    WHERE sp.supplier_id = ? AND NOT EXISTS (SELECT 1 FROM shipment_items si WHERE si.shipment_id = ? AND si.product_id = p.product_id)
+    ORDER BY p.product_name', 'ii', (int)$shipment['supplier_id'], $id);
 
-<head>
-    <title>Add Shipment Item</title>
-</head>
-
-<body>
-
-<h1>Add Product to Shipment</h1>
-
-<p>
-    <strong>Shipment:</strong>
-    #<?php echo $shipment["shipment_id"]; ?>
-</p>
-
-<p>
-    <strong>Supplier:</strong>
-
-    <?php
-    echo htmlspecialchars(
-        $shipment["supplier_name"]
-    );
-    ?>
-</p>
-
-<p>
-    <strong>Destination:</strong>
-
-    <?php
-    echo htmlspecialchars(
-        $shipment["store_name"]
-    );
-    ?>
-</p>
-
-
-<?php
-
-if (!empty($message)) {
-
-    echo "<p>" .
-         htmlspecialchars($message) .
-         "</p>";
-}
+sh_header('Add Product to Shipment #' . $id);
 
 ?>
 
+<p>
+    Supplier:
+    <?= sh_h($shipment['supplier_name']) ?>
+    | Destination:
+    <?= sh_h($shipment['store_name']) ?>
+</p>
 
-<form method="POST">
+<?php if ($message): ?>
 
-    <label>Product:</label>
+    <p role="alert">
+        <?= sh_h($message) ?>
+    </p>
 
-    <br>
+<?php endif; ?>
 
-    <select
-        name="product_id"
-        required
-    >
+<?php if (!sh_can_add($shipment)): ?>
 
-        <option value="">
-            Select Product
-        </option>
+    <p>
+        Only planned shipments can be edited.
+    </p>
 
+<?php elseif (!$products): ?>
 
-        <?php
-        while (
-            $product =
-            $products->fetch_assoc()
-        ) {
-        ?>
+    <p>
+        No additional products are assigned to this supplier. Assign products to the supplier before adding them.
+    </p>
 
-            <option
-                value="<?php
-                echo $product["product_id"];
-                ?>"
+<?php else: ?>
+
+    <form method="POST">
+        <?php sh_token(); ?>
+
+        <label>
+            Product:
+            <select name="product_id" required>
+                <option value="">
+                    Select Product
+                </option>
+
+                <?php foreach ($products as $p): ?>
+
+                    <option value="<?= (int)$p['product_id'] ?>">
+                        <?= sh_h($p['product_name']) ?>
+                        —
+                        <?= sh_money($p['unit_cost']) ?>
+                    </option>
+
+                <?php endforeach; ?>
+
+            </select>
+
+        </label>
+
+        <br><br>
+
+        <label>
+            Quantity Planned:
+            <input
+                type="number"
+                name="quantity"
+                min="1"
+                max="2147483647"
+                step="1"
+                required
             >
+        </label>
 
-                <?php
+        <br><br>
 
-                echo htmlspecialchars(
-                    $product["product_name"]
-                );
+        <button type="submit">
+            Add to Shipment
+        </button>
 
-                echo " - Cost: $";
+    </form>
 
-                echo number_format(
-                    $product["unit_cost"],
-                    2
-                );
+<?php endif; ?>
 
-                ?>
+<p>
+    <a href="details.php?id=<?= $id ?>">
+        Back to Shipment
+    </a>
 
-            </option>
+</p>
 
-        <?php } ?>
-
-    </select>
-
-
-    <br><br>
-
-
-    <label>
-        Quantity Planned:
-    </label>
-
-    <br>
-
-    <input
-        type="number"
-        name="quantity"
-        min="1"
-        required
-    >
-
-
-    <br><br>
-
-
-    <button type="submit">
-        Add to Shipment
-    </button>
-
-</form>
-
-
-<br>
-
-<a href="details.php?id=<?php echo $shipmentId; ?>">
-    Back to Shipment
-</a>
-
-
-</body>
-
-</html>
+<?php sh_footer(); ?>

@@ -1,12 +1,20 @@
 <?php
 
 /**
- * List inventory by store and product, including stock status and edit links.
+ * Display inventory records within the logged-in manager's
+ * authorized store or district.
  */
 
-require_once "../config/database.php";
+require_once "../auth/auth.php";
 
-// Join store/product details and group the display by store, then product name.
+$user = require_login();
+
+// Determine the manager's authorized scope.
+[$allowedStore, $allowedDistrict] =
+    manager_scope($user);
+
+
+// Retrieve inventory from authorized stores only.
 $sql = "
     SELECT
         inventory.inventory_id,
@@ -14,6 +22,7 @@ $sql = "
         products.product_name,
         products.price,
         inventory.quantity
+
     FROM inventory
 
     JOIN stores
@@ -22,12 +31,27 @@ $sql = "
     JOIN products
         ON inventory.product_id = products.product_id
 
+    WHERE (
+        stores.store_id = ?
+        OR stores.district_id = ?
+    )
+
     ORDER BY
         stores.store_name,
         products.product_name
 ";
 
-$result = $conn->query($sql);
+$stmt = $conn->prepare($sql);
+
+$stmt->bind_param(
+    "ii",
+    $allowedStore,
+    $allowedDistrict
+);
+
+$stmt->execute();
+
+$result = $stmt->get_result();
 
 ?>
 
@@ -36,93 +60,218 @@ $result = $conn->query($sql);
 
 <head>
 
-    <title>Inventory</title>
+    <meta charset="UTF-8">
+
+    <title>Inventory Management</title>
 
 </head>
 
 <body>
 
-<h1>Inventory</h1>
+<h1>Inventory Management</h1>
 
-<a href="add.php">Add New Inventory</a>
 
-<br><br>
+<!-- Manager information -->
 
-<table border="1">
+<p>
+
+    <strong>Logged in as:</strong>
+
+    <?php
+    echo htmlspecialchars($user["username"]);
+    ?>
+
+</p>
+
+
+<p>
+
+    <strong>Role:</strong>
+
+    <?php
+
+    echo $user["role"] === "store_manager"
+        ? "Store Manager"
+        : "Division Manager";
+
+    ?>
+
+</p>
+
+
+<p>
+
+    <strong>Access Level:</strong>
+
+    <?php
+
+    echo $user["role"] === "store_manager"
+        ? "Assigned Store"
+        : "Assigned District";
+
+    ?>
+
+</p>
+
+
+<hr>
+
+
+<h2>Inventory Records</h2>
+
+
+<table border="1" cellpadding="8" cellspacing="0">
 
     <tr>
+
         <th>Store</th>
+
         <th>Product</th>
+
         <th>Price</th>
+
         <th>Quantity</th>
+
         <th>Status</th>
+
         <th>Actions</th>
+
     </tr>
 
-    <?php /* Escape database text at output so it is displayed as text rather than markup. */
-    while ($row = $result->fetch_assoc()) { ?>
+
+    <?php if ($result->num_rows > 0) { ?>
+
+
+        <?php while ($row = $result->fetch_assoc()) { ?>
+
+
+            <tr>
+
+                <td>
+
+                    <?php
+
+                    echo htmlspecialchars(
+                        $row["store_name"]
+                    );
+
+                    ?>
+
+                </td>
+
+
+                <td>
+
+                    <?php
+
+                    echo htmlspecialchars(
+                        $row["product_name"]
+                    );
+
+                    ?>
+
+                </td>
+
+
+                <td>
+
+                    $<?php
+
+                    echo number_format(
+                        $row["price"],
+                        2
+                    );
+
+                    ?>
+
+                </td>
+
+
+                <td>
+
+                    <?php
+                    echo (int) $row["quantity"];
+                    ?>
+
+                </td>
+
+
+                <td>
+
+                    <?php
+
+                    if ($row["quantity"] == 0) {
+
+                        echo "Out of Stock";
+
+                    } elseif ($row["quantity"] <= 5) {
+
+                        echo "Low Stock";
+
+                    } elseif ($row["quantity"] <= 15) {
+
+                        echo "Medium Stock";
+
+                    } else {
+
+                        echo "In Stock";
+
+                    }
+
+                    ?>
+
+                </td>
+
+
+                <td>
+
+                    <a href="edit.php?id=<?php echo (int) $row["inventory_id"]; ?>">
+                        Update
+                    </a>
+
+                </td>
+
+            </tr>
+
+
+        <?php } ?>
+
+
+    <?php } else { ?>
+
 
         <tr>
 
-            <td>
-                <?php echo htmlspecialchars($row["store_name"]); ?>
-            </td>
+            <td colspan="6">
 
-            <td>
-                <?php echo htmlspecialchars($row["product_name"]); ?>
-            </td>
-
-            <td>
-                $<?php echo number_format($row["price"], 2); ?>
-            </td>
-
-            <td>
-                <?php echo $row["quantity"]; ?>
-            </td>
-
-            <td>
-
-                <?php
-
-                // Stock bands: up to 5 is low, 6-15 is medium, and above 15 is in stock.
-                if ($row["quantity"] <= 5) {
-
-                    echo "Low Stock";
-
-                } elseif ($row["quantity"] <= 15) {
-
-                    echo "Medium Stock";
-
-                } else {
-
-                    echo "In Stock";
-
-                }
-
-                ?>
-
-            </td>
-
-            <td>
-
-                <a href="edit.php?id=<?php echo $row["inventory_id"]; ?>">
-                    Update
-                </a>
+                No inventory records found
+                within your assigned stores.
 
             </td>
 
         </tr>
 
+
     <?php } ?>
+
 
 </table>
 
-<br>
+
+<br><br>
+
 
 <a href="../index.php">
-    Back to Home
+    Back to Dashboard
 </a>
+
 
 </body>
 
 </html>
+
+<?php
+
+$stmt->close();
+
+?>
