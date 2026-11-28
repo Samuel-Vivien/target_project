@@ -9,9 +9,11 @@
 // Make database failures throw so transaction errors reach the rollback handler.
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
+require_once "../includes/layout.php";
 
 $message = "";
+$ok = false;
 
 
 // Load customers in surname order for the selection list.
@@ -31,6 +33,7 @@ $stores = $conn->query(
         store_id,
         store_name
      FROM stores
+     WHERE " . store_scope_sql() . "
      ORDER BY store_name"
 );
 
@@ -52,17 +55,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     $customerId = intval($_POST["customer_id"]);
     $storeId = intval($_POST["store_id"]);
     $productId = intval($_POST["product_id"]);
-    $quantity = intval($_POST["quantity"]);
+    $quantity = filter_var($_POST["quantity"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 2147483647]]);
+
+    require_store_access($user, $storeId);
 
     // Require positive identifiers and at least one unit before starting a transaction.
     if (
         $customerId <= 0 ||
         $storeId <= 0 ||
         $productId <= 0 ||
+        $quantity === false ||
         $quantity <= 0
     ) {
 
-        $message = "Please enter valid order information.";
+        $message = "Choose a customer, store, and product, and enter at least 1 unit.";
 
     } else {
 
@@ -95,7 +101,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 
             if (!$product) {
-                throw new Exception("Product not found.");
+                throw new Exception("That product no longer exists.");
             }
 
 
@@ -129,7 +135,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             if (!$inventory) {
 
                 throw new Exception(
-                    "This product is not available at the selected store."
+                    "This store doesn't carry that product. Choose another store or product."
                 );
 
             }
@@ -138,7 +144,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             if ($inventory["quantity"] < $quantity) {
 
                 throw new Exception(
-                    "Not enough inventory available."
+                    "Only " . $inventory["quantity"] . " units are in stock at this store. Lower the quantity."
                 );
 
             }
@@ -226,10 +232,14 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             // Persist all three writes together only after every step succeeds.
             $conn->commit();
 
+            $ok = true;
+
             $message =
                 "Order #" .
                 $orderId .
-                " created successfully!";
+                " created for " .
+                money($totalAmount) .
+                ".";
 
         } catch (Throwable $error) {
 
@@ -237,169 +247,163 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $conn->rollback();
 
             $message =
-                "Order failed: " .
+                "Order not created. " .
                 $error->getMessage();
 
         }
     }
 }
 
-?>
 
-<!DOCTYPE html>
-<html>
+// Units on hand per store and product, so the form can show availability as you choose.
+$stockMap = [];
 
-<head>
-    <title>Create Order</title>
-</head>
+$stockResult = $conn->query("SELECT store_id, product_id, quantity FROM inventory");
 
-<body>
-
-<h1>Create Order</h1>
-
-<?php
-
-// Escape feedback before inserting it into the HTML response.
-if (!empty($message)) {
-    echo "<p>" . htmlspecialchars($message) . "</p>";
+while ($stock = $stockResult->fetch_assoc()) {
+    $stockMap[$stock["store_id"]][$stock["product_id"]] = (int) $stock["quantity"];
 }
 
+
+render_header("Create order", "orders");
+
 ?>
 
-<form method="POST">
+<header class="page-head">
+    <div>
+        <a class="crumb" href="view.php">Orders</a>
+        <h1>Create order</h1>
+        <p class="page-head__sub">Sell one product from a store's stock. The order total uses the current catalog price.</p>
+    </div>
+</header>
 
-    <label>Customer:</label>
+<?php render_flash($message, $ok); ?>
 
-    <br>
+<form class="form-layout" method="POST" id="order-form">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
-    <select name="customer_id" required>
+    <section class="panel">
+        <div class="form panel__body">
 
-        <option value="">
-            Select Customer
-        </option>
+            <div class="field">
+                <label for="customer_id">Customer</label>
+                <select class="select" id="customer_id" name="customer_id" required>
+                    <option value="">Choose a customer</option>
+                    <?php while ($customer = $customers->fetch_assoc()) { ?>
+                        <option value="<?php echo (int) $customer["customer_id"]; ?>">
+                            <?php echo e($customer["last_name"] . ", " . $customer["first_name"]); ?>
+                        </option>
+                    <?php } ?>
+                </select>
+            </div>
 
-        <?php while ($customer = $customers->fetch_assoc()) { ?>
+            <div class="form-row">
 
-            <option
-                value="<?php echo $customer["customer_id"]; ?>"
-            >
+                <div class="field">
+                    <label for="store_id">Store</label>
+                    <select class="select" id="store_id" name="store_id" required>
+                        <option value="">Choose a store</option>
+                        <?php while ($store = $stores->fetch_assoc()) { ?>
+                            <option value="<?php echo (int) $store["store_id"]; ?>">
+                                <?php echo e($store["store_name"]); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </div>
 
-                <?php
+                <div class="field">
+                    <label for="product_id">Product</label>
+                    <select class="select" id="product_id" name="product_id" required>
+                        <option value="">Choose a product</option>
+                        <?php while ($product = $products->fetch_assoc()) { ?>
+                            <option value="<?php echo (int) $product["product_id"]; ?>" data-price="<?php echo e($product["price"]); ?>">
+                                <?php echo e($product["product_name"]); ?> (<?php echo money($product["price"]); ?>)
+                            </option>
+                        <?php } ?>
+                    </select>
+                </div>
 
-                echo htmlspecialchars(
-                    $customer["first_name"] .
-                    " " .
-                    $customer["last_name"]
-                );
+            </div>
 
-                ?>
+            <div class="field">
+                <label for="quantity">Quantity</label>
+                <input class="input" style="max-width:160px" type="number" id="quantity" name="quantity" min="1" value="1" required>
+                <span class="field__hint" id="availability" aria-live="polite">Choose a store and product to see how many are in stock.</span>
+            </div>
 
-            </option>
+        </div>
+    </section>
 
-        <?php } ?>
+    <aside class="panel">
+        <div class="panel__head">
+            <h2>Order summary</h2>
+        </div>
+        <div class="panel__body">
+            <dl class="facts-list">
+                <div>
+                    <dt>Unit price</dt>
+                    <dd id="summary-price">None selected</dd>
+                </div>
+                <div>
+                    <dt>Quantity</dt>
+                    <dd id="summary-qty">1</dd>
+                </div>
+            </dl>
 
-    </select>
+            <div class="total-line" style="margin-top:16px">
+                <span>Total</span>
+                <strong id="summary-total">$0.00</strong>
+            </div>
 
-    <br><br>
-
-
-    <label>Store:</label>
-
-    <br>
-
-    <select name="store_id" required>
-
-        <option value="">
-            Select Store
-        </option>
-
-        <?php while ($store = $stores->fetch_assoc()) { ?>
-
-            <option
-                value="<?php echo $store["store_id"]; ?>"
-            >
-
-                <?php
-                echo htmlspecialchars(
-                    $store["store_name"]
-                );
-                ?>
-
-            </option>
-
-        <?php } ?>
-
-    </select>
-
-    <br><br>
-
-
-    <label>Product:</label>
-
-    <br>
-
-    <select name="product_id" required>
-
-        <option value="">
-            Select Product
-        </option>
-
-        <?php while ($product = $products->fetch_assoc()) { ?>
-
-            <option
-                value="<?php echo $product["product_id"]; ?>"
-            >
-
-                <?php
-
-                echo htmlspecialchars(
-                    $product["product_name"]
-                );
-
-                echo " - $";
-
-                echo number_format(
-                    $product["price"],
-                    2
-                );
-
-                ?>
-
-            </option>
-
-        <?php } ?>
-
-    </select>
-
-    <br><br>
-
-
-    <label>Quantity:</label>
-
-    <br>
-
-    <input
-        type="number"
-        name="quantity"
-        min="1"
-        required
-    >
-
-    <br><br>
-
-
-    <button type="submit">
-        Complete Order
-    </button>
+            <div class="form-actions" style="margin-top:18px">
+                <button class="btn" type="submit" style="width:100%">Create order</button>
+            </div>
+        </div>
+    </aside>
 
 </form>
 
-<br>
+<script>
+    (function () {
+        var stock = <?php echo json_encode($stockMap, JSON_FORCE_OBJECT); ?>;
+        var store = document.getElementById("store_id");
+        var product = document.getElementById("product_id");
+        var quantity = document.getElementById("quantity");
+        var availability = document.getElementById("availability");
+        var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
-<a href="view.php">
-    View Orders
-</a>
+        function update() {
+            var option = product.options[product.selectedIndex];
+            var price = option && option.dataset.price ? Number(option.dataset.price) : 0;
+            var qty = Math.max(0, parseInt(quantity.value, 10) || 0);
 
-</body>
+            document.getElementById("summary-price").textContent = price ? money.format(price) : "None selected";
+            document.getElementById("summary-qty").textContent = qty;
+            document.getElementById("summary-total").textContent = money.format(price * qty);
 
-</html>
+            if (!store.value || !product.value) {
+                availability.textContent = "Choose a store and product to see how many are in stock.";
+                return;
+            }
+
+            var onHand = stock[store.value] ? stock[store.value][product.value] : undefined;
+
+            if (onHand === undefined) {
+                availability.textContent = "This store doesn't carry this product.";
+            } else if (qty > onHand) {
+                availability.textContent = "Only " + onHand + " in stock at this store.";
+            } else {
+                availability.textContent = onHand + " in stock at this store.";
+            }
+        }
+
+        [store, product, quantity].forEach(function (el) {
+            el.addEventListener("input", update);
+            el.addEventListener("change", update);
+        });
+
+        update();
+    })();
+</script>
+
+<?php render_footer(); ?>

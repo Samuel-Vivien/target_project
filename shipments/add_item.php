@@ -92,7 +92,7 @@ sh_header('Add Product to Shipment #' . $id);
 
 <?php if ($message): ?>
 
-    <p role="alert">
+    <p class="flash flash--error" role="alert">
         <?= sh_h($message) ?>
     </p>
 
@@ -112,12 +112,12 @@ sh_header('Add Product to Shipment #' . $id);
 
 <?php else: ?>
 
-    <form method="POST">
+    <form class="form panel panel__body" method="POST">
         <?php sh_token(); ?>
 
         <label>
             Product:
-            <select name="product_id" required>
+            <select class="select" name="product_id" required>
                 <option value="">
                     Select Product
                 </option>
@@ -141,6 +141,7 @@ sh_header('Add Product to Shipment #' . $id);
         <label>
             Quantity Planned:
             <input
+                class="input"
                 type="number"
                 name="quantity"
                 min="1"
@@ -152,7 +153,7 @@ sh_header('Add Product to Shipment #' . $id);
 
         <br><br>
 
-        <button type="submit">
+        <button class="btn" type="submit">
             Add to Shipment
         </button>
 

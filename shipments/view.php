@@ -35,7 +35,8 @@ sh_header('Shipments');
 
 </p>
 
-<table border="1" cellpadding="8" cellspacing="0">
+<div class="panel table-wrap">
+    <table class="table">
     <tr>
         <th>
             Shipment #
@@ -175,5 +176,6 @@ sh_header('Shipments');
     <?php endif; ?>
 
 </table>
+</div>
 
 <?php sh_footer(); ?>

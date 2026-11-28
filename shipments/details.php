@@ -90,7 +90,8 @@ sh_header('Shipment #' . $id);
     Shipment Items
 </h2>
 
-<table border="1" cellpadding="8" cellspacing="0">
+<div class="panel table-wrap">
+    <table class="table">
     <tr>
         <th>
             Product
@@ -153,6 +154,7 @@ sh_header('Shipment #' . $id);
     <?php endif; ?>
 
 </table>
+</div>
 
 <p>
     <a href="view.php">

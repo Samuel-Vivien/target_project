@@ -6,9 +6,16 @@
  * First name, last name, and email are required; phone is optional.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
+require_once "../includes/layout.php";
 
 $message = "";
+$ok = false;
+
+$firstName = "";
+$lastName = "";
+$email = "";
+$phone = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
@@ -24,11 +31,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         empty($email)
     ) {
 
-        $message = "Please complete all required fields.";
+        $message = "Enter a first name, last name, and email.";
+
+    } elseif (mb_strlen($firstName) > 75 || mb_strlen($lastName) > 75
+        || mb_strlen($email) > 150 || mb_strlen($phone) > 25) {
+        $message = "Use names up to 75 characters, an email up to 150, and a phone up to 25.";
 
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
 
-        $message = "Please enter a valid email address.";
+        $message = "Enter an email in the form name@example.com.";
 
     } else {
 
@@ -47,13 +58,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             $phone
         );
 
-        if ($stmt->execute()) {
+        if (try_execute($stmt)) {
 
-            $message = "Customer added successfully!";
+            $ok = true;
+            $message = "Added " . $firstName . " " . $lastName . ".";
+
+            // Clear the form for the next customer.
+            $firstName = "";
+            $lastName = "";
+            $email = "";
+            $phone = "";
 
         } else {
 
-            $message = "Unable to add customer. The email may already exist.";
+            $message = "A customer with this email already exists. Use a different email.";
 
         }
 
@@ -61,84 +79,59 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 }
 
-?>
 
-<!DOCTYPE html>
-<html>
-
-<head>
-    <title>Add Customer</title>
-</head>
-
-<body>
-
-<h1>Add Customer</h1>
-
-<?php
-
-// Escape feedback before inserting it into the HTML response.
-if (!empty($message)) {
-    echo "<p>" . htmlspecialchars($message) . "</p>";
-}
+render_header("Add customer", "customers");
 
 ?>
 
-<form method="POST">
+<header class="page-head">
+    <div>
+        <a class="crumb" href="view.php">Customers</a>
+        <h1>Add customer</h1>
+    </div>
+</header>
 
-    <label>First Name:</label>
-    <br>
+<?php render_flash($message, $ok); ?>
 
-    <input
-        type="text"
-        name="first_name"
-        required
-    >
+<div class="form-layout form-layout--single">
 
-    <br><br>
+    <section class="panel">
+        <form class="form panel__body" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
-    <label>Last Name:</label>
-    <br>
+            <div class="form-row">
+                <div class="field">
+                    <label for="first_name">First name</label>
+                    <input class="input" type="text" id="first_name" name="first_name" maxlength="75" autocomplete="given-name" value="<?php echo e($firstName); ?>" required>
+                </div>
 
-    <input
-        type="text"
-        name="last_name"
-        required
-    >
+                <div class="field">
+                    <label for="last_name">Last name</label>
+                    <input class="input" type="text" id="last_name" name="last_name" maxlength="75" autocomplete="family-name" value="<?php echo e($lastName); ?>" required>
+                </div>
+            </div>
 
-    <br><br>
+            <div class="form-row">
+                <div class="field">
+                    <label for="email">Email</label>
+                    <input class="input" type="email" id="email" name="email" maxlength="150" autocomplete="email" value="<?php echo e($email); ?>" required>
+                    <span class="field__hint">Each customer needs their own email.</span>
+                </div>
 
-    <label>Email:</label>
-    <br>
+                <div class="field">
+                    <label for="phone">Phone <span class="optional">(optional)</span></label>
+                    <input class="input" type="tel" id="phone" name="phone" maxlength="25" autocomplete="tel" value="<?php echo e($phone); ?>">
+                </div>
+            </div>
 
-    <input
-        type="email"
-        name="email"
-        required
-    >
+            <div class="form-actions">
+                <button class="btn" type="submit">Add customer</button>
+                <a class="btn btn--ghost" href="view.php">Cancel</a>
+            </div>
 
-    <br><br>
+        </form>
+    </section>
 
-    <label>Phone:</label>
-    <br>
+</div>
 
-    <input
-        type="text"
-        name="phone"
-    >
-
-    <br><br>
-
-    <button type="submit">
-        Add Customer
-    </button>
-
-</form>
-
-<br>
-
-<a href="view.php">
-    View Customers
-</a>
-
-</body>
-</html>
+<?php render_footer(); ?>

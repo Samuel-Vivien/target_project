@@ -4,47 +4,29 @@
  * Edit the quantity of the inventory record identified by GET id.
  *
  * POST updates only the quantity; the store and product stay fixed.
- *
- * Store managers can only edit inventory at their assigned store.
- * Division managers can edit inventory within their assigned district.
  */
 
-require_once "../auth/auth.php";
-
-$user = require_login();
+require_once "../includes/bootstrap.php";
+require_once "../includes/layout.php";
 
 $message = "";
+$ok = false;
 
-// Determine the manager's authorized store or district.
-[$allowedStore, $allowedDistrict] = manager_scope($user);
-
-
-// Validate the inventory ID.
-$inventoryId = filter_input(
-    INPUT_GET,
-    "id",
-    FILTER_VALIDATE_INT,
-    ["options" => ["min_range" => 1]]
-);
-
-if (!$inventoryId) {
-
-    http_response_code(400);
-    exit("Invalid or missing inventory ID.");
-
+if (!isset($_GET["id"])) {
+    die("Inventory ID not provided.");
 }
+
+$inventoryId = intval($_GET["id"]);
 
 
 // Join display names while selecting the inventory record by its bound ID.
-// Restrict the record to the manager's authorized stores.
 $stmt = $conn->prepare(
     "SELECT
-        inventory.store_id,
         inventory.inventory_id,
         inventory.quantity,
         stores.store_name,
-        products.product_name
-
+        products.product_name,
+        products.price
      FROM inventory
 
      JOIN stores
@@ -53,19 +35,12 @@ $stmt = $conn->prepare(
      JOIN products
         ON inventory.product_id = products.product_id
 
-     WHERE inventory.inventory_id = ?
-
-     AND (
-         stores.store_id = ?
-         OR stores.district_id = ?
-     )"
+     WHERE inventory.inventory_id = ? AND " . store_scope_sql() . ""
 );
 
 $stmt->bind_param(
-    "iii",
-    $inventoryId,
-    $allowedStore,
-    $allowedDistrict
+    "i",
+    $inventoryId
 );
 
 $stmt->execute();
@@ -77,288 +52,137 @@ $inventory = $result->fetch_assoc();
 $stmt->close();
 
 
-// Reject missing or unauthorized inventory records.
 if (!$inventory) {
-
     http_response_code(404);
     exit("Inventory record not found or access denied.");
-
 }
 
-
-// Additional store-level authorization.
-require_store_access(
-    $user,
-    (int) $inventory["store_id"]
-);
+$previousQuantity = (int) $inventory["quantity"];
 
 
 // Accept a replacement stock count for the selected inventory record.
-if ($_SERVER["REQUEST_METHOD"] === "POST") {
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    // Verify the security token before processing the update.
-    verify_csrf();
+    $quantity = filter_var($_POST["quantity"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 2147483647]]);
 
+    // Zero stock is allowed, but negative stock is rejected.
+    if ($quantity === false || $quantity < 0) {
 
-    // Validate quantity as a non-negative integer.
-    $quantity = filter_input(
-        INPUT_POST,
-        "quantity",
-        FILTER_VALIDATE_INT,
-        [
-            "options" => [
-                "min_range" => 0,
-                "max_range" => 2147483647
-            ]
-        ]
-    );
-
-
-    // Zero stock is allowed, but invalid quantities are rejected.
-    if ($quantity === false || $quantity === null) {
-
-        $message = "Quantity must be a valid non-negative whole number.";
+        $message = "Quantity can't be negative. Enter 0 or more.";
 
     } else {
 
-        try {
+        $stmt = $conn->prepare(
+            "UPDATE inventory
+             SET quantity = ?
+             WHERE inventory_id = ? AND " . store_scope_sql("inventory.store_id") . ""
+        );
 
-            // Restrict the UPDATE itself to authorized stores.
-            $stmt = $conn->prepare(
-                "UPDATE inventory
+        $stmt->bind_param(
+            "ii",
+            $quantity,
+            $inventoryId
+        );
 
-                 JOIN stores
-                    ON inventory.store_id = stores.store_id
+        if (try_execute($stmt)) {
 
-                 SET inventory.quantity = ?
+            $ok = true;
+            $message = "Count updated from " . $previousQuantity . " to " . $quantity . " units.";
 
-                 WHERE inventory.inventory_id = ?
+            // Keep the form synchronized with the successfully saved quantity.
+            $inventory["quantity"] = $quantity;
 
-                 AND (
-                     stores.store_id = ?
-                     OR stores.district_id = ?
-                 )"
-            );
+        } else {
 
-            $stmt->bind_param(
-                "iiii",
-                $quantity,
-                $inventoryId,
-                $allowedStore,
-                $allowedDistrict
-            );
-
-            if ($stmt->execute()) {
-
-                $affectedRows = $stmt->affected_rows;
-
-                $stmt->close();
-
-
-                // Recheck the saved record and its authorization.
-                $stmt = $conn->prepare(
-                    "SELECT inventory.quantity
-                     FROM inventory
-
-                     JOIN stores
-                        ON inventory.store_id = stores.store_id
-
-                     WHERE inventory.inventory_id = ?
-
-                     AND (
-                         stores.store_id = ?
-                         OR stores.district_id = ?
-                     )"
-                );
-
-                $stmt->bind_param(
-                    "iii",
-                    $inventoryId,
-                    $allowedStore,
-                    $allowedDistrict
-                );
-
-                $stmt->execute();
-
-                $updated = $stmt->get_result()->fetch_assoc();
-
-                $stmt->close();
-
-
-                if (!$updated) {
-
-                    http_response_code(403);
-                    exit("Inventory record unavailable or access denied.");
-
-                }
-
-
-                // Keep the form synchronized with the database.
-                $inventory["quantity"] = $updated["quantity"];
-
-
-                if ($affectedRows > 0) {
-
-                    $message = "Inventory updated successfully!";
-
-                } elseif ((int) $updated["quantity"] === $quantity) {
-
-                    $message = "Inventory quantity is already up to date.";
-
-                } else {
-
-                    $message = "No inventory update was made.";
-
-                }
-
-            } else {
-
-                $message = "Error updating inventory.";
-
-                $stmt->close();
-
-            }
-
-        } catch (mysqli_sql_exception $error) {
-
-            // Log technical details without exposing them to the user.
-            error_log($error->getMessage());
-
-            $message = "Error updating inventory.";
+            $message = "The count wasn't saved. Try again.";
 
         }
+
+        $stmt->close();
     }
 }
 
-?>
+$qty = (int) $inventory["quantity"];
 
-<!DOCTYPE html>
-
-<html>
-
-<head>
-
-    <meta charset="UTF-8">
-
-    <title>Update Inventory</title>
-
-</head>
-
-<body>
-
-<h1>Update Inventory</h1>
-
-
-<p>
-
-    <strong>Logged in as:</strong>
-
-    <?php
-    echo htmlspecialchars($user["username"]);
-    ?>
-
-</p>
-
-
-<p>
-
-    <strong>Role:</strong>
-
-    <?php
-
-    echo $user["role"] === "store_manager"
-        ? "Store Manager"
-        : "Division Manager";
-
-    ?>
-
-</p>
-
-
-<?php
-
-// Escape feedback before inserting it into the HTML response.
-if (!empty($message)) {
-    echo "<p>" . htmlspecialchars($message) . "</p>";
-}
+render_header("Update count", "inventory");
 
 ?>
 
+<header class="page-head">
+    <div>
+        <a class="crumb" href="view.php">Inventory</a>
+        <h1><?php echo e($inventory["product_name"]); ?></h1>
+        <p class="page-head__sub">At <?php echo e($inventory["store_name"]); ?></p>
+    </div>
+</header>
 
-<p>
+<?php render_flash($message, $ok); ?>
 
-    <strong>Store:</strong>
+<div class="form-layout">
 
-    <?php
-    echo htmlspecialchars(
-        $inventory["store_name"]
-    );
-    ?>
+    <section class="panel">
+        <div class="panel__head">
+            <h2>Update count</h2>
+        </div>
 
-</p>
+        <form class="form panel__body" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
+            <div class="field">
+                <label for="quantity">Units on hand</label>
+                <div class="stepper">
+                    <button type="button" data-step="-1" aria-label="Remove one unit">&minus;</button>
+                    <input class="input" type="number" id="quantity" name="quantity" min="0" value="<?php echo $qty; ?>" required>
+                    <button type="button" data-step="1" aria-label="Add one unit">+</button>
+                </div>
+                <span class="field__hint">Enter the full count after a stock check, not the change.</span>
+            </div>
 
-<p>
+            <div class="form-actions">
+                <button class="btn" type="submit">Save count</button>
+                <a class="btn btn--ghost" href="view.php">Back to inventory</a>
+            </div>
 
-    <strong>Product:</strong>
+        </form>
+    </section>
 
-    <?php
-    echo htmlspecialchars(
-        $inventory["product_name"]
-    );
-    ?>
+    <aside class="panel">
+        <div class="panel__body">
+            <dl class="facts-list">
+                <div>
+                    <dt>Current status</dt>
+                    <dd><?php echo stock_pill($qty); ?></dd>
+                </div>
+                <div>
+                    <dt>Stock level</dt>
+                    <dd class="qty">
+                        <span class="qty__num"><?php echo $qty; ?></span>
+                        <?php echo stock_gauge($qty); ?>
+                    </dd>
+                </div>
+                <div>
+                    <dt>Price</dt>
+                    <dd><?php echo money($inventory["price"]); ?></dd>
+                </div>
+                <div>
+                    <dt>Retail value on hand</dt>
+                    <dd><?php echo money($qty * $inventory["price"]); ?></dd>
+                </div>
+            </dl>
+        </div>
+    </aside>
 
-</p>
+</div>
 
+<script>
+    // Plus/minus buttons nudge the count without going below zero.
+    document.querySelectorAll("[data-step]").forEach(function (button) {
+        button.addEventListener("click", function () {
+            var input = document.getElementById("quantity");
+            var next = (parseInt(input.value, 10) || 0) + Number(button.dataset.step);
+            input.value = Math.max(0, next);
+        });
+    });
+</script>
 
-<form method="POST">
-
-    <!-- CSRF protection -->
-
-    <input
-        type="hidden"
-        name="csrf_token"
-        value="<?php echo htmlspecialchars(csrf_token()); ?>"
-    >
-
-
-    <label>
-        Quantity:
-    </label>
-
-    <br>
-
-    <input
-        type="number"
-        name="quantity"
-        min="0"
-        max="2147483647"
-        step="1"
-        value="<?php echo (int) $inventory["quantity"]; ?>"
-        required
-    >
-
-    <br><br>
-
-    <button type="submit">
-        Update Inventory
-    </button>
-
-</form>
-
-
-<br>
-
-<a href="view.php">
-    Back to Inventory
-</a>
-
-<br><br>
-
-<a href="../index.php">
-    Back to Dashboard
-</a>
-
-</body>
-
-</html>
+<?php render_footer(); ?>

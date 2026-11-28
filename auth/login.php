@@ -8,13 +8,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     verify_csrf();
 
-    $username = trim($_POST["username"] ?? "");
-    $password = $_POST["password"] ?? "";
+    $username = trim(is_string($_POST["username"] ?? null) ? $_POST["username"] : "");
+    $password = is_string($_POST["password"] ?? null) ? $_POST["password"] : "";
 
     $stmt = $conn->prepare(
         "SELECT
             user_id,
-            password_hash
+            password_hash, role, store_id, district_id
          FROM users
          WHERE username = ?
          AND active = 1"
@@ -39,6 +39,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         )
     ) {
 
+        manager_scope($user);
+
         session_regenerate_id(true);
 
         $_SESSION = [
@@ -54,66 +56,38 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
     }
 }
 
+render_header("Manager login", "", true);
+
 ?>
 
-<!DOCTYPE html>
-<html>
+<section class="login-card panel">
+    <div class="panel__body">
+        <div class="login-brand">
+            <span class="brand__tape" aria-hidden="true"></span>
+            <strong>Backroom</strong>
+        </div>
+        <header class="page-head">
+            <div>
+                <h1>Manager login</h1>
+                <p class="page-head__sub">Sign in to manage stock, shipments, and sales for your assigned stores.</p>
+            </div>
+        </header>
+        <?php render_flash($message, false); ?>
+        <form class="form" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+            <div class="field">
+                <label for="username">Username</label>
+                <input class="input" type="text" id="username" name="username" maxlength="100" autocomplete="username" value="<?php echo e($username ?? ''); ?>" required autofocus>
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input class="input" type="password" id="password" name="password" autocomplete="current-password" required>
+            </div>
+            <div class="form-actions">
+                <button class="btn" type="submit">Sign in</button>
+            </div>
+        </form>
+    </div>
+</section>
 
-<head>
-    <meta charset="UTF-8">
-    <title>Target Manager Login</title>
-</head>
-
-<body>
-
-<h1>Target Management System</h1>
-<h2>Manager Login</h2>
-
-<?php if ($message !== "") { ?>
-
-    <p>
-        <?= htmlspecialchars($message) ?>
-    </p>
-
-<?php } ?>
-
-<form method="POST">
-
-    <input
-        type="hidden"
-        name="csrf_token"
-        value="<?= htmlspecialchars(csrf_token()) ?>"
-    >
-
-    <label>Username:</label>
-    <br>
-
-    <input
-        type="text"
-        name="username"
-        autocomplete="username"
-        required
-    >
-
-    <br><br>
-
-    <label>Password:</label>
-    <br>
-
-    <input
-        type="password"
-        name="password"
-        autocomplete="current-password"
-        required
-    >
-
-    <br><br>
-
-    <button type="submit">
-        Login
-    </button>
-
-</form>
-
-</body>
-</html>
+<?php render_footer(); ?>

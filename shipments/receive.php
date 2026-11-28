@@ -168,7 +168,7 @@ sh_header('Receive Shipment #' . $id);
 
 <?php if ($message): ?>
 
-    <p role="alert">
+    <p class="flash flash--error" role="alert">
         <?= sh_h($message) ?>
     </p>
 
@@ -192,10 +192,11 @@ sh_header('Receive Shipment #' . $id);
         Enter the actual quantities received. This is a one-time final receipt. Shortages are recorded, and the shipment is closed; additional deliveries require a separate shipment. Inventory increases only by the actual quantity received.
     </p>
 
-    <form method="POST" onsubmit="return confirm('Finalize this shipment and update inventory?');">
+    <form class="form panel panel__body" method="POST" onsubmit="return confirm('Finalize this shipment and update inventory?');">
         <?php sh_token(); ?>
 
-        <table border="1" cellpadding="8" cellspacing="0">
+        <div class="panel table-wrap">
+            <table class="table">
             <tr>
                 <th>
                     Product
@@ -224,6 +225,7 @@ sh_header('Receive Shipment #' . $id);
 
                     <td>
                         <input
+                            class="input"
                             aria-label="Received quantity for <?= sh_h($item['product_name']) ?>"
                             type="number"
                             name="received[<?= (int)$item['shipment_item_id'] ?>]"
@@ -240,10 +242,11 @@ sh_header('Receive Shipment #' . $id);
             <?php endforeach; ?>
 
         </table>
+        </div>
 
         <br>
 
-        <button type="submit">
+        <button class="btn" type="submit">
             Confirm Receipt
         </button>
 

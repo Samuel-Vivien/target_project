@@ -10,7 +10,7 @@
 $host = "localhost";
 $username = "root";
 $password = "";
-$database = "target_mock";
+$database = getenv("TARGET_DB_NAME") ?: "target_mock";
 
 /** @var mysqli $conn Shared connection for queries and transactions. */
 $conn = new mysqli(
@@ -24,5 +24,7 @@ $conn = new mysqli(
 if ($conn->connect_error) {
     die("Database connection failed: " . $conn->connect_error);
 }
+
+$conn->set_charset("utf8mb4");
 
 ?>

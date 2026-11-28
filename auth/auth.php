@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . "/../config/database.php";
+require_once __DIR__ . "/../includes/layout.php";
 
 if (session_status() === PHP_SESSION_NONE) {
 
@@ -28,7 +29,7 @@ function require_login(): array {
     if (!isset($_SESSION["user_id"])) {
 
         header(
-            "Location: /target_project/auth/login.php"
+            "Location: " . app_url("auth/login.php")
         );
 
         exit;
@@ -63,11 +64,13 @@ function require_login(): array {
         session_destroy();
 
         header(
-            "Location: /target_project/auth/login.php"
+            "Location: " . app_url("auth/login.php")
         );
 
         exit;
     }
+
+    manager_scope($user);
 
     return $user;
 }
@@ -79,7 +82,9 @@ Zero represents an unused assignment.
 */
 function manager_scope(array $user): array {
 
-    if ($user["role"] === "store_manager") {
+    if ($user["role"] === "store_manager"
+        && (int) $user["store_id"] > 0
+        && $user["district_id"] === null) {
 
         return [
             (int) $user["store_id"],
@@ -87,7 +92,9 @@ function manager_scope(array $user): array {
         ];
     }
 
-    if ($user["role"] === "division_manager") {
+    if ($user["role"] === "division_manager"
+        && (int) $user["district_id"] > 0
+        && $user["store_id"] === null) {
 
         return [
             0,

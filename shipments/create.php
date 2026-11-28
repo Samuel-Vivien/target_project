@@ -82,7 +82,7 @@ sh_header('Create Shipment');
 
 <?php if ($message): ?>
 
-    <p role="alert">
+    <p class="flash flash--error" role="alert">
         <?= sh_h($message) ?>
     </p>
 
@@ -96,12 +96,12 @@ sh_header('Create Shipment');
 
 <?php else: ?>
 
-    <form method="POST">
+    <form class="form panel panel__body" method="POST">
         <?php sh_token(); ?>
 
         <label>
             Supplier:
-            <select name="supplier_id" required>
+            <select class="select" name="supplier_id" required>
                 <option value="">
                     Select Supplier
                 </option>
@@ -122,7 +122,7 @@ sh_header('Create Shipment');
 
         <label>
             Destination Store:
-            <select name="store_id" required>
+            <select class="select" name="store_id" required>
                 <option value="">
                     Select Store
                 </option>
@@ -144,6 +144,7 @@ sh_header('Create Shipment');
         <label>
             Planned Arrival Date:
             <input
+                class="input"
                 type="date"
                 name="planned_date"
                 required
@@ -155,6 +156,7 @@ sh_header('Create Shipment');
         <label>
             Tracking Number:
             <input
+                class="input"
                 type="text"
                 name="tracking_number"
                 maxlength="100"
@@ -163,7 +165,7 @@ sh_header('Create Shipment');
 
         <br><br>
 
-        <button type="submit">
+        <button class="btn" type="submit">
             Create Shipment
         </button>
 

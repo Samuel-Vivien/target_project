@@ -190,51 +190,20 @@ function sh_error(Throwable $e): string {
 
 function sh_header(string $title): void {
 
-    global $user;
-
-?>
-
-<!DOCTYPE html>
-<html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <title>
-            <?= sh_h($title) ?>
-        </title>
-
-    </head>
-
-    <body>
-        <nav>
-            <a href="../index.php">
-                Home
-            </a>
-
-            |
-            <a href="view.php">
-                Shipments
-            </a>
-
-        </nav>
-
-        <h1>
-            <?= sh_h($title) ?>
-        </h1>
-
-        <p>
-            Signed in as
-            <?= sh_h($user['username'] ?? '') ?>
-            (
-            <?= sh_h($user['role']) ?>
-            )
-        </p>
-
-<?php
-
+    render_header($title, "shipments");
+    ?>
+    <header class="page-head">
+        <div>
+            <a class="crumb" href="view.php">Shipments</a>
+            <h1><?= sh_h($title) ?></h1>
+        </div>
+    </header>
+    <div class="shipment-content stack">
+    <?php
 }
 
 function sh_footer(): void {
 
-    echo '</body></html>';
-
+    echo '</div>';
+    render_footer();
 }

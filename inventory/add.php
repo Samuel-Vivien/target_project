@@ -6,15 +6,22 @@
  * Each submission sets the initial quantity for a store/product pair.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
+require_once "../includes/layout.php";
 
 $message = "";
+$ok = false;
+
+$storeId = 0;
+$productId = 0;
+$quantity = "";
 
 
 // Load alphabetized stores for the selection list.
 $stores = $conn->query(
     "SELECT store_id, store_name
      FROM stores
+     WHERE " . store_scope_sql() . "
      ORDER BY store_name"
 );
 
@@ -33,13 +40,15 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
     $productId = intval($_POST["product_id"]);
 
-    $quantity = intval($_POST["quantity"]);
+    $quantity = filter_var($_POST["quantity"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 2147483647]]);
+
+    require_store_access($user, $storeId);
 
 
     // Zero stock is allowed, but negative stock is rejected.
-    if ($quantity < 0) {
+    if ($quantity === false || $quantity < 0) {
 
-        $message = "Quantity cannot be negative.";
+        $message = "Quantity can't be negative. Enter 0 or more.";
 
     } else {
 
@@ -58,14 +67,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
         );
 
 
-        if ($stmt->execute()) {
+        if (try_execute($stmt)) {
 
-            $message = "Inventory added successfully!";
+            $ok = true;
+            $message = "Product stocked with " . $quantity . " units.";
+
+            // Clear the form for the next entry.
+            $storeId = 0;
+            $productId = 0;
+            $quantity = "";
 
         } else {
 
             $message =
-                "Unable to add inventory. The product may already exist at this store.";
+                "This product is already stocked at that store. Update its quantity from the inventory list instead.";
 
         }
 
@@ -73,125 +88,69 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     }
 }
 
-?>
 
-<!DOCTYPE html>
-
-<html>
-
-<head>
-
-    <title>Add Inventory</title>
-
-</head>
-
-<body>
-
-<h1>Add Inventory</h1>
-
-
-<?php
-
-// Escape feedback before inserting it into the HTML response.
-if (!empty($message)) {
-    echo "<p>" . htmlspecialchars($message) . "</p>";
-}
+render_header("Stock a product", "inventory");
 
 ?>
 
+<header class="page-head">
+    <div>
+        <a class="crumb" href="view.php">Inventory</a>
+        <h1>Stock a product</h1>
+        <p class="page-head__sub">Start tracking a product at a store. To change a count that already exists, use Update on the inventory list.</p>
+    </div>
+</header>
 
-<form method="POST">
+<?php render_flash($message, $ok); ?>
 
+<div class="form-layout form-layout--single">
 
-    <label>Store:</label>
+    <section class="panel">
+        <form class="form panel__body" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
-    <br>
+            <div class="form-row">
 
-    <select name="store_id" required>
+                <div class="field">
+                    <label for="store_id">Store</label>
+                    <select class="select" id="store_id" name="store_id" required>
+                        <option value="">Choose a store</option>
+                        <?php while ($store = $stores->fetch_assoc()) { ?>
+                            <option value="<?php echo (int) $store["store_id"]; ?>" <?php echo $storeId === (int) $store["store_id"] ? "selected" : ""; ?>>
+                                <?php echo e($store["store_name"]); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </div>
 
-        <option value="">
-            Select Store
-        </option>
+                <div class="field">
+                    <label for="product_id">Product</label>
+                    <select class="select" id="product_id" name="product_id" required>
+                        <option value="">Choose a product</option>
+                        <?php while ($product = $products->fetch_assoc()) { ?>
+                            <option value="<?php echo (int) $product["product_id"]; ?>" <?php echo $productId === (int) $product["product_id"] ? "selected" : ""; ?>>
+                                <?php echo e($product["product_name"]); ?>
+                            </option>
+                        <?php } ?>
+                    </select>
+                </div>
 
-        <?php while ($store = $stores->fetch_assoc()) { ?>
+            </div>
 
-            <option value="<?php echo $store["store_id"]; ?>">
+            <div class="field">
+                <label for="quantity">Units on hand</label>
+                <input class="input" style="max-width:160px" type="number" id="quantity" name="quantity" min="0" value="<?php echo e($quantity); ?>" required>
+                <span class="field__hint">Enter 0 to list the product before any stock arrives.</span>
+            </div>
 
-                <?php
-                echo htmlspecialchars(
-                    $store["store_name"]
-                );
-                ?>
+            <div class="form-actions">
+                <button class="btn" type="submit">Stock product</button>
+                <a class="btn btn--ghost" href="view.php">Cancel</a>
+            </div>
 
-            </option>
+        </form>
+    </section>
 
-        <?php } ?>
+</div>
 
-    </select>
-
-
-    <br><br>
-
-
-    <label>Product:</label>
-
-    <br>
-
-    <select name="product_id" required>
-
-        <option value="">
-            Select Product
-        </option>
-
-        <?php while ($product = $products->fetch_assoc()) { ?>
-
-            <option value="<?php echo $product["product_id"]; ?>">
-
-                <?php
-                echo htmlspecialchars(
-                    $product["product_name"]
-                );
-                ?>
-
-            </option>
-
-        <?php } ?>
-
-    </select>
-
-
-    <br><br>
-
-
-    <label>Quantity:</label>
-
-    <br>
-
-    <input
-        type="number"
-        name="quantity"
-        min="0"
-        required
-    >
-
-
-    <br><br>
-
-
-    <button type="submit">
-        Add Inventory
-    </button>
-
-</form>
-
-
-<br>
-
-<a href="view.php">
-    Back to Inventory
-</a>
-
-
-</body>
-
-</html>
+<?php render_footer(); ?>

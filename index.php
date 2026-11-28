@@ -1,180 +1,391 @@
 <?php
 
 /**
- * Display the management dashboard and navigation page.
- * Restrict store access based on the logged-in manager.
+ * Dashboard: stock health per store, items that need restocking,
+ * inbound shipments, and the latest orders.
  */
 
-require_once "auth/auth.php";
+require_once "includes/bootstrap.php";
+require_once "includes/layout.php";
 
-// Require the user to be logged in
-$user = require_login();
 
-// Determine the manager's assigned store or district
-[$allowedStore, $allowedDistrict] = manager_scope($user);
-
-// Retrieve stores that the manager is authorized to access
-$stmt = $conn->prepare(
+// Headline numbers for the page header.
+$totals = $conn->query(
     "SELECT
-        s.store_id,
-        s.store_name,
-        d.district_name
+        (SELECT COUNT(*) FROM stores WHERE " . store_scope_sql() . ") AS store_count,
+        (SELECT COUNT(*) FROM products) AS product_count,
+        COALESCE(SUM(inventory.quantity), 0) AS units,
+        COALESCE(SUM(inventory.quantity * products.price), 0) AS retail_value,
+        COALESCE(SUM(inventory.quantity <= 5), 0) AS restock_count,
+        (SELECT COUNT(*) FROM shipments WHERE status IN ('Planned', 'Shipped') AND received_date IS NULL AND " . store_scope_sql("shipments.store_id") . ") AS inbound_count
+     FROM inventory
+     JOIN products ON inventory.product_id = products.product_id
+     WHERE " . store_scope_sql("inventory.store_id") . ""
+)->fetch_assoc();
 
-     FROM stores s
 
-     JOIN districts d
-        ON s.district_id = d.district_id
-
-     WHERE s.store_id = ?
-        OR s.district_id = ?
-
-     ORDER BY s.store_name"
+// Every store with each of its inventory rows, lowest stock first.
+// LEFT JOIN keeps stores that have no inventory yet.
+$healthResult = $conn->query(
+    "SELECT
+        stores.store_id,
+        stores.store_name,
+        stores.city,
+        stores.state,
+        inventory.quantity,
+        products.price
+     FROM stores
+     LEFT JOIN inventory ON inventory.store_id = stores.store_id
+     LEFT JOIN products ON inventory.product_id = products.product_id
+     WHERE " . store_scope_sql() . "
+     ORDER BY stores.store_name, inventory.quantity"
 );
 
-$stmt->bind_param(
-    "ii",
-    $allowedStore,
-    $allowedDistrict
+$storeHealth = [];
+
+while ($row = $healthResult->fetch_assoc()) {
+
+    $id = $row["store_id"];
+
+    if (!isset($storeHealth[$id])) {
+        $storeHealth[$id] = [
+            "name" => $row["store_name"],
+            "place" => $row["city"] . ", " . $row["state"],
+            "bins" => [],
+            "units" => 0,
+            "value" => 0.0,
+            "attention" => 0,
+        ];
+    }
+
+    if ($row["quantity"] !== null) {
+        $qty = (int) $row["quantity"];
+
+        $storeHealth[$id]["bins"][] = stock_band($qty)[0];
+        $storeHealth[$id]["units"] += $qty;
+        $storeHealth[$id]["value"] += $qty * (float) $row["price"];
+
+        if ($qty <= 5) {
+            $storeHealth[$id]["attention"]++;
+        }
+    }
+}
+
+
+// Rows at 5 units or fewer, with any planned shipment already headed there.
+$restock = $conn->query(
+    "SELECT
+        inventory.inventory_id,
+        inventory.quantity,
+        products.product_name,
+        stores.store_name,
+        incoming.units AS incoming_units,
+        incoming.next_date
+     FROM inventory
+     JOIN products ON inventory.product_id = products.product_id
+     JOIN stores ON inventory.store_id = stores.store_id
+     LEFT JOIN (
+        SELECT
+            shipments.store_id,
+            shipment_items.product_id,
+            SUM(shipment_items.quantity_planned) AS units,
+            MIN(shipments.planned_date) AS next_date
+        FROM shipments
+        JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
+        WHERE shipments.status IN ('Planned', 'Shipped') AND shipments.received_date IS NULL AND " . store_scope_sql("shipments.store_id") . "
+        GROUP BY shipments.store_id, shipment_items.product_id
+     ) AS incoming
+        ON incoming.store_id = inventory.store_id
+       AND incoming.product_id = inventory.product_id
+     WHERE inventory.quantity <= 5 AND " . store_scope_sql() . "
+     ORDER BY inventory.quantity, products.product_name"
 );
 
-$stmt->execute();
 
-$stores = $stmt->get_result();
+// Shipments that have not been received, soonest first.
+$inbound = $conn->query(
+    "SELECT
+        shipments.shipment_id,
+        shipments.planned_date,
+        suppliers.supplier_name,
+        stores.store_name,
+        COALESCE(SUM(shipment_items.quantity_planned), 0) AS units
+     FROM shipments
+     JOIN suppliers ON shipments.supplier_id = suppliers.supplier_id
+     JOIN stores ON shipments.store_id = stores.store_id
+     LEFT JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
+     WHERE shipments.status IN ('Planned', 'Shipped') AND shipments.received_date IS NULL AND " . store_scope_sql("shipments.store_id") . "
+     GROUP BY shipments.shipment_id, shipments.planned_date, suppliers.supplier_name, stores.store_name
+     ORDER BY shipments.planned_date
+     LIMIT 6"
+);
+
+
+$orders = $conn->query(
+    "SELECT
+        orders.order_id,
+        orders.order_date,
+        orders.total_amount,
+        customers.first_name,
+        customers.last_name,
+        stores.store_name
+     FROM orders
+     JOIN customers ON orders.customer_id = customers.customer_id
+     JOIN stores ON orders.store_id = stores.store_id
+     WHERE " . store_scope_sql() . "
+     ORDER BY orders.order_date DESC
+     LIMIT 5"
+);
+
+
+/** Describe how far away a date is, e.g. "in 4 days" or "2 days late". */
+function days_until(?string $date): string
+{
+    if ($date === null || $date === "") {
+        return "Not scheduled";
+    }
+
+    $today = new DateTimeImmutable("today");
+    $target = new DateTimeImmutable($date);
+    $days = (int) $today->diff($target)->format("%r%a");
+
+    if ($days === 0) {
+        return "Today";
+    }
+
+    if ($days === 1) {
+        return "Tomorrow";
+    }
+
+    if ($days < 0) {
+        return abs($days) . ($days === -1 ? " day late" : " days late");
+    }
+
+    return "In " . $days . " days";
+}
+
+
+render_header("Dashboard", "dashboard");
 
 ?>
 
-<!DOCTYPE html>
-<html>
+<header class="page-head">
+    <div>
+        <h1>Store operations</h1>
+        <ul class="facts">
+            <li><strong><?php echo number_format($totals["units"]); ?></strong> units on hand</li>
+            <li><strong><?php echo money($totals["retail_value"]); ?></strong> at retail</li>
+            <li><strong><?php echo (int) $totals["restock_count"]; ?></strong> rows need restock</li>
+            <li><strong><?php echo (int) $totals["inbound_count"]; ?></strong> shipments inbound</li>
+        </ul>
+    </div>
 
-<head>
-    <meta charset="UTF-8">
-    <title>Target Database System</title>
-</head>
+    <div class="page-head__actions">
+        <a class="btn btn--ghost" href="shipments/create.php">Plan shipment</a>
+        <a class="btn" href="customer_orders/create.php">Create order</a>
+    </div>
+</header>
 
-<body>
 
-<h1>Target Database Management System</h1>
+<div class="stack">
 
-<!-- Manager Information -->
+    <section class="panel" aria-labelledby="health-title">
 
-<h2>
-    Welcome,
-    <?php echo htmlspecialchars($user["username"]); ?>
-</h2>
+        <div class="panel__head">
+            <h2 id="health-title">Stock health by store</h2>
+            <ul class="gauge-key">
+                <li><span class="swatch swatch--out"></span>Out</li>
+                <li><span class="swatch swatch--low"></span>Low (1 to 5)</li>
+                <li><span class="swatch swatch--medium"></span>Medium (6 to 15)</li>
+                <li><span class="swatch swatch--ok"></span>In stock (16+)</li>
+            </ul>
+        </div>
 
-<p>
-    <strong>Role:</strong>
+        <ul class="store-health">
+            <?php foreach ($storeHealth as $id => $store) { ?>
+                <li>
+                    <div>
+                        <a class="store-health__name" href="inventory/view.php?store=<?php echo (int) $id; ?>">
+                            <?php echo e($store["name"]); ?>
+                        </a>
+                        <div class="store-health__meta">
+                            <?php
+                            $count = count($store["bins"]);
+                            echo $count . ($count === 1 ? " product" : " products");
+                            if ($store["attention"] > 0) {
+                                echo ", " . $store["attention"] . " need restock";
+                            }
+                            ?>
+                        </div>
+                    </div>
 
-    <?php
+                    <div class="bins" aria-hidden="true">
+                        <?php foreach ($store["bins"] as $i => $band) { ?>
+                            <span class="bin bin--<?php echo $band; ?>" style="--i:<?php echo $i; ?>"></span>
+                        <?php } ?>
+                    </div>
 
-    if ($user["role"] === "store_manager") {
+                    <div class="store-health__value">
+                        <?php echo number_format($store["units"]); ?> units
+                        <small><?php echo money($store["value"]); ?> retail</small>
+                    </div>
+                </li>
+            <?php } ?>
+        </ul>
 
-        echo "Store Manager";
+    </section>
 
-    } elseif ($user["role"] === "division_manager") {
 
-        echo "Division Manager";
+    <div class="split">
 
-    }
+        <section class="panel panel--attention" aria-labelledby="restock-title">
 
-    ?>
-</p>
+            <div class="panel__head">
+                <h2 id="restock-title">Needs restock</h2>
+                <p>5 units or fewer</p>
+            </div>
 
-<!-- Assigned Stores -->
+            <?php if ($restock->num_rows === 0) { ?>
 
-<h3>Assigned Stores</h3>
+                <div class="empty">
+                    <strong>Nothing is running low.</strong>
+                    Every store has more than 5 units of each product it carries.
+                </div>
 
-<ul>
+            <?php } else { ?>
 
-    <?php while ($store = $stores->fetch_assoc()) { ?>
+                <div class="table-wrap">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>On hand</th>
+                                <th>On the way</th>
+                                <th class="tight"><span class="visually-hidden">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php while ($row = $restock->fetch_assoc()) { ?>
+                                <tr>
+                                    <td>
+                                        <span class="cell-main"><?php echo e($row["product_name"]); ?></span>
+                                        <span class="cell-sub"><?php echo e($row["store_name"]); ?></span>
+                                    </td>
+                                    <td>
+                                        <span class="qty">
+                                            <span class="qty__num"><?php echo (int) $row["quantity"]; ?></span>
+                                            <?php echo stock_pill((int) $row["quantity"]); ?>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <?php if ($row["incoming_units"]) { ?>
+                                            <?php echo (int) $row["incoming_units"]; ?> units
+                                            <span class="cell-sub">arrives <?php echo e(nice_date($row["next_date"])); ?></span>
+                                        <?php } else { ?>
+                                            <span class="muted">None planned</span>
+                                        <?php } ?>
+                                    </td>
+                                    <td class="tight">
+                                        <a class="link-action" href="inventory/edit.php?id=<?php echo (int) $row["inventory_id"]; ?>">Update</a>
+                                    </td>
+                                </tr>
+                            <?php } ?>
+                        </tbody>
+                    </table>
+                </div>
 
-        <li>
+            <?php } ?>
 
-            <?php
-            echo htmlspecialchars($store["store_name"]);
-            ?>
+        </section>
 
-            -
 
-            <?php
-            echo htmlspecialchars($store["district_name"]);
-            ?>
+        <section class="panel" aria-labelledby="inbound-title">
 
-        </li>
+            <div class="panel__head">
+                <h2 id="inbound-title">Inbound shipments</h2>
+                <a class="link-action" href="shipments/view.php">All shipments</a>
+            </div>
 
-    <?php } ?>
+            <?php if ($inbound->num_rows === 0) { ?>
 
-</ul>
+                <div class="empty">
+                    <strong>No shipments are on the way.</strong>
+                    <a href="shipments/create.php">Plan a shipment</a> to restock a store.
+                </div>
 
-<hr>
+            <?php } else { ?>
 
-<!-- Management Navigation -->
+                <ul class="list">
+                    <?php while ($row = $inbound->fetch_assoc()) { ?>
+                        <li>
+                            <div>
+                                <a class="cell-main" href="shipments/details.php?id=<?php echo (int) $row["shipment_id"]; ?>">
+                                    <?php echo e($row["supplier_name"]); ?>
+                                </a>
+                                <span class="cell-sub">
+                                    To <?php echo e($row["store_name"]); ?>, <?php echo number_format($row["units"]); ?> units
+                                </span>
+                            </div>
+                            <div class="when">
+                                <?php echo e(days_until($row["planned_date"])); ?>
+                                <small><?php echo e(nice_date($row["planned_date"])); ?></small>
+                            </div>
+                        </li>
+                    <?php } ?>
+                </ul>
 
-<h2>Management</h2>
+            <?php } ?>
 
-<ul>
+        </section>
 
-    <li>
-        <a href="inventory/view.php">
-            View Inventory
-        </a>
-    </li>
+    </div>
 
-    <li>
-        <a href="products/view.php">
-            View Products
-        </a>
-    </li>
 
-    <li>
-        <a href="stores/view.php">
-            View Stores
-        </a>
-    </li>
+    <section class="panel" aria-labelledby="orders-title">
 
-    <li>
-        <a href="customers/view.php">
-            View Customers
-        </a>
-    </li>
+        <div class="panel__head">
+            <h2 id="orders-title">Recent orders</h2>
+            <a class="link-action" href="customer_orders/view.php">All orders</a>
+        </div>
 
-    <li>
-        <a href="orders/view.php">
-            View Orders
-        </a>
-    </li>
+        <?php if ($orders->num_rows === 0) { ?>
 
-    <li>
-        <a href="shipments/view.php">
-            View Shipments
-        </a>
-    </li>
+            <div class="empty">
+                <strong>No orders yet.</strong>
+                <a href="customer_orders/create.php">Create the first order</a>.
+            </div>
 
-    <li>
-        <a href="suppliers/view.php">
-            View Suppliers
-        </a>
-    </li>
+        <?php } else { ?>
 
-</ul>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Order</th>
+                            <th>Customer</th>
+                            <th>Store</th>
+                            <th>Placed</th>
+                            <th class="num">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php while ($row = $orders->fetch_assoc()) { ?>
+                            <tr>
+                                <td class="id">#<?php echo (int) $row["order_id"]; ?></td>
+                                <td class="cell-main"><?php echo e($row["first_name"] . " " . $row["last_name"]); ?></td>
+                                <td><?php echo e($row["store_name"]); ?></td>
+                                <td><?php echo e(nice_date($row["order_date"], true)); ?></td>
+                                <td class="num"><?php echo money($row["total_amount"]); ?></td>
+                            </tr>
+                        <?php } ?>
+                    </tbody>
+                </table>
+            </div>
 
-<hr>
+        <?php } ?>
 
-<!-- Logout -->
+    </section>
 
-<form method="POST" action="auth/logout.php">
+</div>
 
-    <input
-        type="hidden"
-        name="csrf_token"
-        value="<?php echo htmlspecialchars(csrf_token()); ?>"
-    >
-
-    <button type="submit">
-        Logout
-    </button>
-
-</form>
-
-</body>
-</html>
+<?php render_footer(); ?>
