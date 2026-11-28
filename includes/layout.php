@@ -22,6 +22,10 @@ function e($value): string
 /** Format a number as dollars and cents. */
 function money($value): string
 {
+    if ($value === null) {
+        return "Not set";
+    }
+
     return "$" . number_format((float) $value, 2);
 }
 
@@ -147,8 +151,9 @@ function render_flash(string $message, bool $ok): void
  * @param string $title  Page title shown in the tab.
  * @param string $active Key of the sidebar item to highlight.
  */
-function render_header(string $title, string $active = ""): void
+function render_header(string $title, string $active = "", bool $guest = false): void
 {
+    global $user;
     $groups = [
         "Overview" => [
             "dashboard" => ["Dashboard", "index.php"],
@@ -190,8 +195,9 @@ function render_header(string $title, string $active = ""): void
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<div class="shell">
+<div class="shell<?php echo $guest ? ' shell--guest' : ''; ?>">
 
+    <?php if (!$guest) { ?>
     <aside class="sidebar">
 
         <a class="brand" href="<?php echo e(app_url("index.php")); ?>">
@@ -215,7 +221,17 @@ function render_header(string $title, string $active = ""): void
             <?php } ?>
         </nav>
 
+        <div class="account">
+            <strong><?php echo e($user["username"]); ?></strong>
+            <span><?php echo $user["role"] === "store_manager" ? "Store manager" : "Division manager"; ?></span>
+            <form method="POST" action="<?php echo e(app_url("auth/logout.php")); ?>">
+                <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                <button class="btn btn--ghost btn--small" type="submit">Sign out</button>
+            </form>
+        </div>
+
     </aside>
+    <?php } ?>
 
     <main class="main" id="main">
 <?php

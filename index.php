@@ -5,21 +5,22 @@
  * inbound shipments, and the latest orders.
  */
 
-require_once "config/database.php";
+require_once "includes/bootstrap.php";
 require_once "includes/layout.php";
 
 
 // Headline numbers for the page header.
 $totals = $conn->query(
     "SELECT
-        (SELECT COUNT(*) FROM stores) AS store_count,
+        (SELECT COUNT(*) FROM stores WHERE " . store_scope_sql() . ") AS store_count,
         (SELECT COUNT(*) FROM products) AS product_count,
         COALESCE(SUM(inventory.quantity), 0) AS units,
         COALESCE(SUM(inventory.quantity * products.price), 0) AS retail_value,
         COALESCE(SUM(inventory.quantity <= 5), 0) AS restock_count,
-        (SELECT COUNT(*) FROM shipments WHERE status <> 'Received') AS inbound_count
+        (SELECT COUNT(*) FROM shipments WHERE status IN ('Planned', 'Shipped') AND received_date IS NULL AND " . store_scope_sql("shipments.store_id") . ") AS inbound_count
      FROM inventory
-     JOIN products ON inventory.product_id = products.product_id"
+     JOIN products ON inventory.product_id = products.product_id
+     WHERE " . store_scope_sql("inventory.store_id") . ""
 )->fetch_assoc();
 
 
@@ -36,6 +37,7 @@ $healthResult = $conn->query(
      FROM stores
      LEFT JOIN inventory ON inventory.store_id = stores.store_id
      LEFT JOIN products ON inventory.product_id = products.product_id
+     WHERE " . store_scope_sql() . "
      ORDER BY stores.store_name, inventory.quantity"
 );
 
@@ -90,12 +92,12 @@ $restock = $conn->query(
             MIN(shipments.planned_date) AS next_date
         FROM shipments
         JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
-        WHERE shipments.status <> 'Received'
+        WHERE shipments.status IN ('Planned', 'Shipped') AND shipments.received_date IS NULL AND " . store_scope_sql("shipments.store_id") . "
         GROUP BY shipments.store_id, shipment_items.product_id
      ) AS incoming
         ON incoming.store_id = inventory.store_id
        AND incoming.product_id = inventory.product_id
-     WHERE inventory.quantity <= 5
+     WHERE inventory.quantity <= 5 AND " . store_scope_sql() . "
      ORDER BY inventory.quantity, products.product_name"
 );
 
@@ -112,7 +114,7 @@ $inbound = $conn->query(
      JOIN suppliers ON shipments.supplier_id = suppliers.supplier_id
      JOIN stores ON shipments.store_id = stores.store_id
      LEFT JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
-     WHERE shipments.status <> 'Received'
+     WHERE shipments.status IN ('Planned', 'Shipped') AND shipments.received_date IS NULL AND " . store_scope_sql("shipments.store_id") . "
      GROUP BY shipments.shipment_id, shipments.planned_date, suppliers.supplier_name, stores.store_name
      ORDER BY shipments.planned_date
      LIMIT 6"
@@ -130,14 +132,19 @@ $orders = $conn->query(
      FROM orders
      JOIN customers ON orders.customer_id = customers.customer_id
      JOIN stores ON orders.store_id = stores.store_id
+     WHERE " . store_scope_sql() . "
      ORDER BY orders.order_date DESC
      LIMIT 5"
 );
 
 
 /** Describe how far away a date is, e.g. "in 4 days" or "2 days late". */
-function days_until(string $date): string
+function days_until(?string $date): string
 {
+    if ($date === null || $date === "") {
+        return "Not scheduled";
+    }
+
     $today = new DateTimeImmutable("today");
     $target = new DateTimeImmutable($date);
     $days = (int) $today->diff($target)->format("%r%a");

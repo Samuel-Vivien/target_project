@@ -6,7 +6,7 @@
  * First name, last name, and email are required; phone is optional.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 $message = "";
@@ -19,10 +19,10 @@ $phone = "";
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $firstName = trim($_POST["first_name"]);
-    $lastName = trim($_POST["last_name"]);
-    $email = trim($_POST["email"]);
-    $phone = trim($_POST["phone"]);
+    $firstName = trim(input_string($_POST, "first_name"));
+    $lastName = trim(input_string($_POST, "last_name"));
+    $email = trim(input_string($_POST, "email"));
+    $phone = trim(input_string($_POST, "phone"));
 
     // Validate required fields and email format before attempting the insert.
     if (
@@ -32,6 +32,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
     ) {
 
         $message = "Enter a first name, last name, and email.";
+
+    } elseif (mb_strlen($firstName) > 75 || mb_strlen($lastName) > 75
+        || mb_strlen($email) > 150 || mb_strlen($phone) > 25) {
+        $message = "Use names up to 75 characters, an email up to 150, and a phone up to 25.";
 
     } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
 
@@ -93,29 +97,30 @@ render_header("Add customer", "customers");
 
     <section class="panel">
         <form class="form panel__body" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
             <div class="form-row">
                 <div class="field">
                     <label for="first_name">First name</label>
-                    <input class="input" type="text" id="first_name" name="first_name" autocomplete="given-name" value="<?php echo e($firstName); ?>" required>
+                    <input class="input" type="text" id="first_name" name="first_name" maxlength="75" autocomplete="given-name" value="<?php echo e($firstName); ?>" required>
                 </div>
 
                 <div class="field">
                     <label for="last_name">Last name</label>
-                    <input class="input" type="text" id="last_name" name="last_name" autocomplete="family-name" value="<?php echo e($lastName); ?>" required>
+                    <input class="input" type="text" id="last_name" name="last_name" maxlength="75" autocomplete="family-name" value="<?php echo e($lastName); ?>" required>
                 </div>
             </div>
 
             <div class="form-row">
                 <div class="field">
                     <label for="email">Email</label>
-                    <input class="input" type="email" id="email" name="email" autocomplete="email" value="<?php echo e($email); ?>" required>
+                    <input class="input" type="email" id="email" name="email" maxlength="150" autocomplete="email" value="<?php echo e($email); ?>" required>
                     <span class="field__hint">Each customer needs their own email.</span>
                 </div>
 
                 <div class="field">
                     <label for="phone">Phone <span class="optional">(optional)</span></label>
-                    <input class="input" type="tel" id="phone" name="phone" autocomplete="tel" value="<?php echo e($phone); ?>">
+                    <input class="input" type="tel" id="phone" name="phone" maxlength="25" autocomplete="tel" value="<?php echo e($phone); ?>">
                 </div>
             </div>
 

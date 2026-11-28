@@ -9,7 +9,7 @@
 // Make database failures throw so transaction errors reach the rollback handler.
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 $message = "";
@@ -33,6 +33,7 @@ $stores = $conn->query(
         store_id,
         store_name
      FROM stores
+     WHERE " . store_scope_sql() . "
      ORDER BY store_name"
 );
 
@@ -51,16 +52,19 @@ $products = $conn->query(
 // Process the selected customer, store, product, and quantity only on submission.
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $customerId = intval($_POST["customer_id"]);
-    $storeId = intval($_POST["store_id"]);
-    $productId = intval($_POST["product_id"]);
-    $quantity = intval($_POST["quantity"]);
+    $customerId = input_id($_POST, "customer_id");
+    $storeId = input_id($_POST, "store_id");
+    $productId = input_id($_POST, "product_id");
+    $quantity = filter_var($_POST["quantity"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 2147483647]]);
+
+    require_store_access($user, $storeId);
 
     // Require positive identifiers and at least one unit before starting a transaction.
     if (
         $customerId <= 0 ||
         $storeId <= 0 ||
         $productId <= 0 ||
+        $quantity === false ||
         $quantity <= 0
     ) {
 
@@ -242,9 +246,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
             // Undo partial writes and release the inventory lock on failure.
             $conn->rollback();
 
-            $message =
-                "Order not created. " .
-                $error->getMessage();
+            if ($error instanceof mysqli_sql_exception) {
+                error_log("Order database error: " . $error->getMessage());
+                $message = "Order not created. Please check the selected customer and products.";
+            } else {
+                $message = "Order not created. " . $error->getMessage();
+            }
 
         }
     }
@@ -254,7 +261,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 // Units on hand per store and product, so the form can show availability as you choose.
 $stockMap = [];
 
-$stockResult = $conn->query("SELECT store_id, product_id, quantity FROM inventory");
+$stockResult = $conn->query(
+    "SELECT store_id, product_id, quantity FROM inventory WHERE " . store_scope_sql("inventory.store_id")
+);
 
 while ($stock = $stockResult->fetch_assoc()) {
     $stockMap[$stock["store_id"]][$stock["product_id"]] = (int) $stock["quantity"];
@@ -276,6 +285,7 @@ render_header("Create order", "orders");
 <?php render_flash($message, $ok); ?>
 
 <form class="form-layout" method="POST" id="order-form">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
     <section class="panel">
         <div class="form panel__body">

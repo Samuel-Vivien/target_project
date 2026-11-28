@@ -31,19 +31,26 @@ function blank_supplier(): array
 function read_supplier_post(): array
 {
     $supplier = [
-        "supplier_name" => trim($_POST["supplier_name"] ?? ""),
-        "contact_name" => trim($_POST["contact_name"] ?? ""),
-        "email" => trim($_POST["email"] ?? ""),
-        "phone" => trim($_POST["phone"] ?? ""),
-        "city" => trim($_POST["city"] ?? ""),
-        "state" => strtoupper(trim($_POST["state"] ?? "")),
+        "supplier_name" => trim(input_string($_POST, "supplier_name")),
+        "contact_name" => trim(input_string($_POST, "contact_name")),
+        "email" => trim(input_string($_POST, "email")),
+        "phone" => trim(input_string($_POST, "phone")),
+        "city" => trim(input_string($_POST, "city")),
+        "state" => trim(input_string($_POST, "state")),
         "active" => isset($_POST["active"]) ? 1 : 0,
     ];
 
     $costs = [];
 
-    foreach ((array) ($_POST["cost"] ?? []) as $productId => $cost) {
-        $costs[(int) $productId] = trim((string) $cost);
+    $submittedCosts = $_POST["cost"] ?? [];
+    if (!is_array($submittedCosts)) {
+        http_response_code(400);
+        exit("Invalid price list.");
+    }
+
+    foreach ($submittedCosts as $productId => $cost) {
+        $id = input_id(["id" => (string) $productId], "id");
+        $costs[$id] = trim(input_string(["cost" => $cost], "cost"));
     }
 
     $error = "";
@@ -52,14 +59,21 @@ function read_supplier_post(): array
         $error = "Enter the supplier's name.";
     } elseif ($supplier["email"] !== "" && !filter_var($supplier["email"], FILTER_VALIDATE_EMAIL)) {
         $error = "Enter an email in the form name@example.com, or leave it blank.";
-    } elseif ($supplier["state"] !== "" && !preg_match('/^[A-Z]{2}$/', $supplier["state"])) {
-        $error = "Enter the state as a 2-letter code, such as LA.";
+    } elseif (mb_strlen($supplier["state"]) > 50) {
+        $error = "State must be 50 characters or fewer.";
     } else {
         foreach ($costs as $cost) {
-            if ($cost !== "" && (!is_numeric($cost) || (float) $cost < 0)) {
+            if ($cost !== "" && (!preg_match('/^\d{1,8}(\.\d{1,2})?$/D', $cost))) {
                 $error = "Unit costs must be numbers of 0 or more. Leave a cost blank if the supplier doesn't sell that product.";
                 break;
             }
+        }
+    }
+
+    foreach (["supplier_name" => 150, "contact_name" => 100, "email" => 150, "phone" => 25, "city" => 100, "state" => 50] as $field => $limit) {
+        if (mb_strlen($supplier[$field]) > $limit) {
+            $error = "Supplier details exceed the allowed field length.";
+            break;
         }
     }
 
@@ -68,7 +82,7 @@ function read_supplier_post(): array
 
 
 /**
- * Insert or update a supplier and replace its price list in one transaction.
+ * Insert or update a supplier and its price list in one transaction.
  *
  * @param int|null $supplierId NULL to insert a new supplier.
  * @return int The supplier's ID.
@@ -131,20 +145,25 @@ function save_supplier(mysqli $conn, ?int $supplierId, array $supplier, array $c
             $stmt->execute();
             $stmt->close();
 
-            // Replace the price list. Past shipments keep their own copied cost.
-            $stmt = $conn->prepare("DELETE FROM supplier_products WHERE supplier_id = ?");
-            $stmt->bind_param("i", $supplierId);
-            $stmt->execute();
-            $stmt->close();
         }
 
         $stmt = $conn->prepare(
             "INSERT INTO supplier_products (supplier_id, product_id, unit_cost)
-             VALUES (?, ?, ?)"
+             VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE unit_cost = VALUES(unit_cost)"
         );
 
         foreach ($costs as $productId => $cost) {
             if ($cost === "") {
+                // Keep unpriced mappings, SKU, and lead time from the XAMPP schema.
+                // Clearing a known price still removes that product from the list.
+                $remove = $conn->prepare(
+                    "DELETE FROM supplier_products
+                     WHERE supplier_id = ? AND product_id = ? AND unit_cost IS NOT NULL"
+                );
+                $remove->bind_param("ii", $supplierId, $productId);
+                $remove->execute();
+                $remove->close();
                 continue;
             }
             $unitCost = (float) $cost;
@@ -171,6 +190,7 @@ function render_supplier_form(array $supplier, array $costs, array $products, st
 {
     ?>
     <form class="stack" method="POST">
+        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
         <section class="panel">
             <div class="panel__head">
@@ -193,11 +213,11 @@ function render_supplier_form(array $supplier, array $costs, array $products, st
                 <div class="form-row">
                     <div class="field">
                         <label for="email">Email <span class="optional">(optional)</span></label>
-                        <input class="input" type="email" id="email" name="email" maxlength="255" value="<?php echo e($supplier["email"]); ?>">
+                        <input class="input" type="email" id="email" name="email" maxlength="150" value="<?php echo e($supplier["email"]); ?>">
                     </div>
                     <div class="field">
                         <label for="phone">Phone <span class="optional">(optional)</span></label>
-                        <input class="input" type="tel" id="phone" name="phone" maxlength="20" value="<?php echo e($supplier["phone"]); ?>">
+                        <input class="input" type="tel" id="phone" name="phone" maxlength="25" value="<?php echo e($supplier["phone"]); ?>">
                     </div>
                 </div>
 
@@ -208,7 +228,7 @@ function render_supplier_form(array $supplier, array $costs, array $products, st
                     </div>
                     <div class="field">
                         <label for="state">State <span class="optional">(optional)</span></label>
-                        <input class="input" style="max-width:90px;text-transform:uppercase" type="text" id="state" name="state" maxlength="2" pattern="[A-Za-z]{2}" value="<?php echo e($supplier["state"]); ?>">
+                        <input class="input" type="text" id="state" name="state" maxlength="50" value="<?php echo e($supplier["state"]); ?>">
                     </div>
                 </div>
 
@@ -226,7 +246,7 @@ function render_supplier_form(array $supplier, array $costs, array $products, st
         <section class="panel">
             <div class="panel__head">
                 <h2>Price list</h2>
-                <p>Enter what this supplier charges per unit. Leave blank for products they don't sell.</p>
+                <p>Enter what this supplier charges per unit. Leave blank for products they don't sell. Existing products with an unknown cost are kept.</p>
             </div>
 
             <div class="table-wrap">

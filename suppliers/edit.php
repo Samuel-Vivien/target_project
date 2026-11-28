@@ -1,13 +1,13 @@
 <?php
 
 /**
- * Edit a supplier (GET id): UPDATE its details and replace its price list.
+ * Edit a supplier (GET id): UPDATE its details and price list while retaining SKU and lead time.
  * A separate form deletes the supplier when it has no shipment history.
  */
 
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 require_once "../includes/supplier_form.php";
 
@@ -18,7 +18,7 @@ if (!isset($_GET["id"])) {
     die("Supplier ID not provided.");
 }
 
-$supplierId = intval($_GET["id"]);
+$supplierId = input_id($_GET, "id");
 
 
 $stmt = $conn->prepare(
@@ -108,11 +108,11 @@ render_header("Edit supplier", "suppliers");
                 </p>
             <?php } else { ?>
                 <p class="muted" style="margin:0 0 14px">Removes the supplier and its price list. This can't be undone.</p>
-                <a
-                    class="btn btn--danger"
-                    href="delete.php?id=<?php echo $supplierId; ?>"
-                    onclick="return confirm('Delete <?php echo e(addslashes($supplier["supplier_name"])); ?> and its price list?');"
-                >Delete supplier</a>
+                <form method="POST" action="delete.php" onsubmit="return confirm('Delete this supplier and its price list?');">
+                    <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                    <input type="hidden" name="id" value="<?php echo $supplierId; ?>">
+                    <button class="btn btn--danger" type="submit">Delete supplier</button>
+                </form>
             <?php } ?>
         </div>
     </aside>

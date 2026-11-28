@@ -8,19 +8,26 @@
  * protected by foreign keys, so the delete fails and the list says why.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
+
+if ($_SERVER["REQUEST_METHOD"] !== "POST") {
+    header("Allow: POST");
+    http_response_code(405);
+    exit("Method not allowed.");
+}
+
 
 
 // Require an ID parameter before attempting the delete.
-if (!isset($_GET["id"])) {
+if (!isset($_POST["id"])) {
 
     die("Product ID not provided.");
 
 }
 
 
-$productId = intval($_GET["id"]);
+$productId = input_id($_POST, "id");
 
 
 // Bind the requested ID so it is treated as data in the DELETE statement.

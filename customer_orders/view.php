@@ -4,7 +4,7 @@
  * List orders with customer and store names, newest first.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 // Resolve customer/store names and summarize line items for each order.
@@ -40,6 +40,7 @@ $sql = "
     LEFT JOIN products
         ON products.product_id = order_items.product_id
 
+    WHERE " . store_scope_sql() . "
     GROUP BY
         orders.order_id,
         customers.first_name,

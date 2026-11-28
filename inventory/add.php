@@ -6,7 +6,7 @@
  * Each submission sets the initial quantity for a store/product pair.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 $message = "";
@@ -21,6 +21,7 @@ $quantity = "";
 $stores = $conn->query(
     "SELECT store_id, store_name
      FROM stores
+     WHERE " . store_scope_sql() . "
      ORDER BY store_name"
 );
 
@@ -35,15 +36,17 @@ $products = $conn->query(
 
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $storeId = intval($_POST["store_id"]);
+    $storeId = input_id($_POST, "store_id");
 
-    $productId = intval($_POST["product_id"]);
+    $productId = input_id($_POST, "product_id");
 
-    $quantity = intval($_POST["quantity"]);
+    $quantity = filter_var($_POST["quantity"] ?? null, FILTER_VALIDATE_INT, ["options" => ["min_range" => 0, "max_range" => 2147483647]]);
+
+    require_store_access($user, $storeId);
 
 
     // Zero stock is allowed, but negative stock is rejected.
-    if ($quantity < 0) {
+    if ($quantity === false || $quantity < 0) {
 
         $message = "Quantity can't be negative. Enter 0 or more.";
 
@@ -104,6 +107,7 @@ render_header("Stock a product", "inventory");
 
     <section class="panel">
         <form class="form panel__body" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
             <div class="form-row">
 

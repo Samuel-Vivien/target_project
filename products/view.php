@@ -6,11 +6,11 @@
  * Optional GET filter: category (category_id).
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 
-$categoryFilter = intval($_GET["category"] ?? 0);
+$categoryFilter = input_id($_GET, "category", true);
 
 
 $categories = $conn->query(
@@ -35,6 +35,7 @@ $stmt = $conn->prepare(
         ON products.category_id = categories.category_id
      LEFT JOIN inventory
         ON inventory.product_id = products.product_id
+        AND " . store_scope_sql("inventory.store_id") . "
      WHERE (? = 0 OR products.category_id = ?)
      GROUP BY
         products.product_id,
@@ -60,7 +61,7 @@ if (isset($_GET["deleted"])) {
     $ok = true;
     $message = "Product deleted.";
 } elseif (($_GET["error"] ?? "") === "in_use") {
-    $message = "This product can't be deleted because it appears on past orders or shipments.";
+    $message = "This product can't be deleted because it is referenced by inventory, suppliers, orders, or shipments.";
 }
 
 
@@ -140,11 +141,11 @@ render_header("Products", "products");
                             <td class="tight">
                                 <div class="actions">
                                     <a class="link-action" href="edit.php?id=<?php echo (int) $row["product_id"]; ?>">Edit</a>
-                                    <a
-                                        class="link-action link-action--danger"
-                                        href="delete.php?id=<?php echo (int) $row["product_id"]; ?>"
-                                        onclick="return confirm('Delete <?php echo e(addslashes($row["product_name"])); ?>? This also removes its inventory at every store.');"
-                                    >Delete</a>
+                                    <form class="inline-form" method="POST" action="delete.php" onsubmit="return confirm('Delete this product? Products referenced by inventory, suppliers, orders, or shipments cannot be deleted.');">
+                                        <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
+                                        <input type="hidden" name="id" value="<?php echo (int) $row["product_id"]; ?>">
+                                        <button class="link-action link-action--danger" type="submit">Delete</button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>

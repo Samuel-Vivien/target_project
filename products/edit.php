@@ -4,7 +4,7 @@
  * Load the product identified by GET id and update its details on POST.
  */
 
-require_once "../config/database.php";
+require_once "../includes/bootstrap.php";
 require_once "../includes/layout.php";
 
 $message = "";
@@ -15,7 +15,7 @@ if (!isset($_GET["id"])) {
     die("Product ID not provided.");
 }
 
-$productId = intval($_GET["id"]);
+$productId = input_id($_GET, "id");
 
 
 // Load category choices used to display the current selection.
@@ -59,19 +59,21 @@ if (!$product) {
 // Apply submitted details to the product identified by the URL.
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
-    $productName = trim($_POST["product_name"]);
-    $description = trim($_POST["description"]);
-    $price = $_POST["price"];
-    $categoryId = $_POST["category_id"];
+    $productName = trim(input_string($_POST, "product_name"));
+    $description = trim(input_string($_POST, "description"));
+    $price = input_price($_POST, "price");
+    $categoryId = input_id($_POST, "category_id");
 
     // Require nonempty values; empty() also rejects a price of "0".
     if (
         empty($productName) ||
+        mb_strlen($productName) > 150 ||
+        mb_strlen($description) > 255 ||
         empty($price) ||
         empty($categoryId)
     ) {
 
-        $message = "Enter a name, a price above $0, and a category.";
+        $message = "Enter a name up to 150 characters, a description up to 255, a price above $0, and a category.";
 
     } else {
 
@@ -133,15 +135,16 @@ render_header("Edit product", "products");
 
     <section class="panel">
         <form class="form panel__body" method="POST">
+            <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
 
             <div class="field">
                 <label for="product_name">Name</label>
-                <input class="input" type="text" id="product_name" name="product_name" value="<?php echo e($product["product_name"]); ?>" required>
+                <input class="input" type="text" id="product_name" name="product_name" maxlength="150" value="<?php echo e($product["product_name"]); ?>" required>
             </div>
 
             <div class="field">
                 <label for="description">Description <span class="optional">(optional)</span></label>
-                <textarea class="textarea" id="description" name="description" rows="4"><?php echo e($product["description"]); ?></textarea>
+                <textarea class="textarea" id="description" name="description" maxlength="255" rows="4"><?php echo e($product["description"]); ?></textarea>
             </div>
 
             <div class="form-row">

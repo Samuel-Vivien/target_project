@@ -3,9 +3,19 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Nov 28, 2026 at 03:53 PM
+-- Generation Time: Nov 28, 2026 at 05:17 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
+
+-- Complete application setup: tables, indexes, foreign keys, and sample data.
+-- Import this file once into an EMPTY database selected in phpMyAdmin, or run:
+--   mysql -u root target_mock < target_mock_XAMPP.sql
+-- Create the empty target_mock database first if it does not exist.
+-- No schema.sql or seed.sql import is required.
+-- This file intentionally has no CREATE DATABASE or USE statement so tests
+-- can import it into a disposable database without touching target_mock.
+-- Stop on the first import error. DDL statements implicitly commit in MariaDB;
+-- the transaction below does not make the entire setup atomic.
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
@@ -67,6 +77,25 @@ INSERT INTO `customers` (`customer_id`, `first_name`, `last_name`, `email`, `pho
 (2, 'Emily', 'Johnson', 'emily.johnson@example.com', '337-555-1002', '2026-09-24 17:24:00'),
 (3, 'Michael', 'Brown', 'michael.brown@example.com', '504-555-1003', '2026-09-24 17:24:00'),
 (4, 'bob', 'smith', 'bobs@gmail.com', '111-111-1111', '2026-09-29 19:05:07');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `districts`
+--
+
+CREATE TABLE `districts` (
+  `district_id` int(11) NOT NULL,
+  `district_name` varchar(100) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `districts`
+--
+
+INSERT INTO `districts` (`district_id`, `district_name`) VALUES
+(2, 'Southeast Louisiana'),
+(1, 'Southwest Louisiana');
 
 -- --------------------------------------------------------
 
@@ -218,17 +247,18 @@ CREATE TABLE `stores` (
   `store_id` int(11) NOT NULL,
   `store_name` varchar(100) NOT NULL,
   `city` varchar(100) NOT NULL,
-  `state` varchar(50) NOT NULL
+  `state` varchar(50) NOT NULL,
+  `district_id` int(11) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `stores`
 --
 
-INSERT INTO `stores` (`store_id`, `store_name`, `city`, `state`) VALUES
-(1, 'Target Baton Rouge', 'Baton Rouge', 'Louisiana'),
-(2, 'Target Lafayette', 'Lafayette', 'Louisiana'),
-(3, 'Target New Orleans', 'New Orleans', 'Louisiana');
+INSERT INTO `stores` (`store_id`, `store_name`, `city`, `state`, `district_id`) VALUES
+(1, 'Target Baton Rouge', 'Baton Rouge', 'Louisiana', 1),
+(2, 'Target Lafayette', 'Lafayette', 'Louisiana', 1),
+(3, 'Target New Orleans', 'New Orleans', 'Louisiana', 2);
 
 -- --------------------------------------------------------
 
@@ -280,6 +310,34 @@ INSERT INTO `supplier_products` (`supplier_id`, `product_id`, `supplier_sku`, `u
 (2, 2, 'GCF-OJ-002', 2.25, 2),
 (3, 4, 'SHS-LAMP-004', 14.50, 7);
 
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `users`
+--
+
+CREATE TABLE `users` (
+  `user_id` int(11) NOT NULL,
+  `username` varchar(100) NOT NULL,
+  `password_hash` varchar(255) NOT NULL,
+  `role` enum('store_manager','division_manager') NOT NULL,
+  `store_id` int(11) DEFAULT NULL,
+  `district_id` int(11) DEFAULT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `users`
+--
+
+INSERT INTO `users` (`user_id`, `username`, `password_hash`, `role`, `store_id`, `district_id`, `active`, `created_at`) VALUES
+(1, 'lafayette_manager', '$2y$10$PiBx5pMv3p89WYtIu7Z.kOt95q/OYU12CTYTZ2NIkCpKz2h5CRyzC', 'store_manager', 2, NULL, 1, '2026-11-28 15:19:28'),
+(2, 'batonrouge_manager', '$2y$10$bVOVxm449C/GKe43UhFnp.ULOIUmmwAoOzfWdrQbb0IMLvBcKW6Gy', 'store_manager', 1, NULL, 1, '2026-11-28 15:19:55'),
+(3, 'neworleans_manager', '$2y$10$bnKB4hGK55abXLrjzBi5Te3Y2ZB0v51TVNuCpbeMjyaLb0E7rp7Q2', 'store_manager', 3, NULL, 1, '2026-11-28 15:20:11'),
+(4, 'southwest_manager', '$2y$10$oGXsTWfpSgQ6PGUz2lDa6.UxFV1StTngmFOJ33lmUTEpd6D.bRtYy', 'division_manager', NULL, 1, 1, '2026-11-28 15:20:29'),
+(5, 'southeast_manager', '$2y$10$GUtUtP7q0IZ7tkur9/EiAuc59P3RZ9oRfM.mjxeWiCbYx4xhs3.vu', 'division_manager', NULL, 2, 1, '2026-11-28 15:20:45');
+
 --
 -- Indexes for dumped tables
 --
@@ -296,6 +354,13 @@ ALTER TABLE `categories`
 ALTER TABLE `customers`
   ADD PRIMARY KEY (`customer_id`),
   ADD UNIQUE KEY `email` (`email`);
+
+--
+-- Indexes for table `districts`
+--
+ALTER TABLE `districts`
+  ADD PRIMARY KEY (`district_id`),
+  ADD UNIQUE KEY `district_name` (`district_name`);
 
 --
 -- Indexes for table `inventory`
@@ -348,7 +413,8 @@ ALTER TABLE `shipment_items`
 -- Indexes for table `stores`
 --
 ALTER TABLE `stores`
-  ADD PRIMARY KEY (`store_id`);
+  ADD PRIMARY KEY (`store_id`),
+  ADD KEY `fk_stores_district` (`district_id`);
 
 --
 -- Indexes for table `suppliers`
@@ -362,6 +428,15 @@ ALTER TABLE `suppliers`
 ALTER TABLE `supplier_products`
   ADD PRIMARY KEY (`supplier_id`,`product_id`),
   ADD KEY `product_id` (`product_id`);
+
+--
+-- Indexes for table `users`
+--
+ALTER TABLE `users`
+  ADD PRIMARY KEY (`user_id`),
+  ADD UNIQUE KEY `username` (`username`),
+  ADD KEY `store_id` (`store_id`),
+  ADD KEY `district_id` (`district_id`);
 
 --
 -- AUTO_INCREMENT for dumped tables
@@ -378,6 +453,12 @@ ALTER TABLE `categories`
 --
 ALTER TABLE `customers`
   MODIFY `customer_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+
+--
+-- AUTO_INCREMENT for table `districts`
+--
+ALTER TABLE `districts`
+  MODIFY `district_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `inventory`
@@ -428,6 +509,12 @@ ALTER TABLE `suppliers`
   MODIFY `supplier_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
 
 --
+-- AUTO_INCREMENT for table `users`
+--
+ALTER TABLE `users`
+  MODIFY `user_id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
 -- Constraints for dumped tables
 --
 
@@ -473,11 +560,24 @@ ALTER TABLE `shipment_items`
   ADD CONSTRAINT `shipment_items_ibfk_2` FOREIGN KEY (`product_id`) REFERENCES `products` (`product_id`);
 
 --
+-- Constraints for table `stores`
+--
+ALTER TABLE `stores`
+  ADD CONSTRAINT `fk_stores_district` FOREIGN KEY (`district_id`) REFERENCES `districts` (`district_id`);
+
+--
 -- Constraints for table `supplier_products`
 --
 ALTER TABLE `supplier_products`
   ADD CONSTRAINT `supplier_products_ibfk_1` FOREIGN KEY (`supplier_id`) REFERENCES `suppliers` (`supplier_id`),
   ADD CONSTRAINT `supplier_products_ibfk_2` FOREIGN KEY (`product_id`) REFERENCES `products` (`product_id`);
+
+--
+-- Constraints for table `users`
+--
+ALTER TABLE `users`
+  ADD CONSTRAINT `users_ibfk_1` FOREIGN KEY (`store_id`) REFERENCES `stores` (`store_id`),
+  ADD CONSTRAINT `users_ibfk_2` FOREIGN KEY (`district_id`) REFERENCES `districts` (`district_id`);
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
