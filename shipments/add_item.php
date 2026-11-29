@@ -79,93 +79,64 @@ $products = sh_rows('SELECT p.product_id, p.product_name, sp.unit_cost
     WHERE sp.supplier_id = ? AND NOT EXISTS (SELECT 1 FROM shipment_items si WHERE si.shipment_id = ? AND si.product_id = p.product_id)
     ORDER BY p.product_name', 'ii', (int)$shipment['supplier_id'], $id);
 
-sh_header('Add Product to Shipment #' . $id);
+sh_header(
+    'Add product to shipment #' . $id,
+    'From ' . $shipment['supplier_name'] . ' to ' . $shipment['store_name'] . '. Only products on this supplier\'s price list can be added.'
+);
 
 ?>
 
-<p>
-    Supplier:
-    <?= sh_h($shipment['supplier_name']) ?>
-    | Destination:
-    <?= sh_h($shipment['store_name']) ?>
-</p>
-
 <?php if ($message): ?>
-
-    <p class="flash flash--error" role="alert">
-        <?= sh_h($message) ?>
-    </p>
-
+    <div class="flash flash--error" role="alert"><?= sh_h($message) ?></div>
 <?php endif; ?>
 
 <?php if (!sh_can_add($shipment)): ?>
 
-    <p>
-        Only planned shipments can be edited.
-    </p>
+    <section class="panel">
+        <div class="empty">
+            <strong>This shipment has been received.</strong>
+            Only planned shipments can be changed. <a href="details.php?id=<?= $id ?>">Back to the shipment</a>.
+        </div>
+    </section>
 
 <?php elseif (!$products): ?>
 
-    <p>
-        No additional products are assigned to this supplier. Assign products to the supplier before adding them.
-    </p>
+    <section class="panel">
+        <div class="empty">
+            <strong>Nothing left to add.</strong>
+            Every product on <?= sh_h($shipment['supplier_name']) ?>'s price list is already on this shipment.
+            <a href="details.php?id=<?= $id ?>">Back to the shipment</a>.
+        </div>
+    </section>
 
 <?php else: ?>
 
-    <form class="form panel panel__body" method="POST">
+    <form class="form-layout form-layout--single" method="POST">
         <?php sh_token(); ?>
-
-        <label>
-            Product:
-            <select class="select" name="product_id" required>
-                <option value="">
-                    Select Product
-                </option>
-
-                <?php foreach ($products as $p): ?>
-
-                    <option value="<?= (int)$p['product_id'] ?>">
-                        <?= sh_h($p['product_name']) ?>
-                        —
-                        <?= sh_money($p['unit_cost']) ?>
-                    </option>
-
-                <?php endforeach; ?>
-
-            </select>
-
-        </label>
-
-        <br><br>
-
-        <label>
-            Quantity Planned:
-            <input
-                class="input"
-                type="number"
-                name="quantity"
-                min="1"
-                max="2147483647"
-                step="1"
-                required
-            >
-        </label>
-
-        <br><br>
-
-        <button class="btn" type="submit">
-            Add to Shipment
-        </button>
-
+        <section class="panel">
+            <div class="form panel__body">
+                <div class="field">
+                    <label for="product_id">Product</label>
+                    <select class="select" id="product_id" name="product_id" required>
+                        <option value="">Choose a product</option>
+                        <?php foreach ($products as $p): ?>
+                            <option value="<?= (int)$p['product_id'] ?>"><?= sh_h($p['product_name']) ?> (<?= sh_money($p['unit_cost']) ?> per unit)</option>
+                        <?php endforeach; ?>
+                    </select>
+                    <span class="field__hint">The unit cost comes from the supplier's price list.</span>
+                </div>
+                <div class="field">
+                    <label for="quantity">Units to order</label>
+                    <input class="input" style="max-width:160px" type="number" id="quantity" name="quantity" min="1" max="2147483647" step="1" required>
+                </div>
+                <div class="form-actions">
+                    <button class="btn" type="submit">Add to shipment</button>
+                    <a class="btn btn--ghost" href="details.php?id=<?= $id ?>">Cancel</a>
+                </div>
+            </div>
+        </section>
     </form>
 
 <?php endif; ?>
-
-<p>
-    <a href="details.php?id=<?= $id ?>">
-        Back to Shipment
-    </a>
-
-</p>
 
 <?php sh_footer(); ?>

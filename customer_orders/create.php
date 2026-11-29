@@ -402,11 +402,47 @@ render_header("Create order", "orders");
             }
         }
 
+        // Offer only products the chosen store carries; ones it carries at 0 stay
+        // listed but disabled. The server still re-checks stock on submit.
+        function filterProducts() {
+            var carried = store.value ? (stock[store.value] || {}) : null;
+
+            Array.prototype.forEach.call(product.options, function (option) {
+                if (!option.value) {
+                    return;
+                }
+                if (option.dataset.label === undefined) {
+                    option.dataset.label = option.textContent.trim();
+                }
+
+                var onHand = carried ? carried[option.value] : null;
+                var notCarried = carried !== null && onHand === undefined;
+                var empty = onHand === 0;
+
+                option.hidden = notCarried;
+                option.disabled = notCarried || empty;
+                option.textContent = option.dataset.label + (empty ? " — out of stock" : "");
+            });
+
+            var selected = product.options[product.selectedIndex];
+            if (selected && selected.disabled) {
+                product.value = "";
+            }
+        }
+
+        // A manager with a single store has nothing to choose.
+        if (store.options.length === 2) {
+            store.selectedIndex = 1;
+        }
+
+        store.addEventListener("change", filterProducts);
+
         [store, product, quantity].forEach(function (el) {
             el.addEventListener("input", update);
             el.addEventListener("change", update);
         });
 
+        filterProducts();
         update();
     })();
 </script>

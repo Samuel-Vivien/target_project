@@ -12,155 +12,119 @@ $shipment = sh_require($id);
 
 $items = sh_items($id);
 
-sh_header('Shipment #' . $id);
+$totalPlanned = 0;
+$totalReceived = 0;
+$totalCost = 0.0;
+
+foreach ($items as $item) {
+    $totalPlanned += (int)$item['quantity_planned'];
+    $totalReceived += (int)($item['quantity_received'] ?? 0);
+    $totalCost += (float)$item['unit_cost'] * (int)$item['quantity_planned'];
+}
+
+$actions = '';
+
+if (sh_can_add($shipment)) {
+    $actions .= '<a class="btn btn--ghost" href="add_item.php?shipment_id=' . $id . '">Add product</a>';
+}
+
+if (sh_can_receive($shipment) && $items) {
+    $actions .= '<a class="btn" href="receive.php?id=' . $id . '">Receive shipment</a>';
+}
+
+sh_header(
+    'Shipment #' . $id,
+    'From ' . $shipment['supplier_name'] . ' to ' . $shipment['store_name'],
+    $actions
+);
 
 ?>
 
-<p>
-    <strong>
-        Supplier:
-    </strong>
+<div class="form-layout">
 
-    <?= sh_h($shipment['supplier_name']) ?>
-</p>
+    <section class="panel">
 
-<p>
-    <strong>
-        Destination:
-    </strong>
+        <div class="panel__head">
+            <h2>Products</h2>
+            <p>
+                <?= number_format($totalPlanned) ?> units planned<?php if ($shipment['received_date'] !== null): ?>, <?= number_format($totalReceived) ?> received<?php endif; ?>,
+                <?= sh_money($totalCost) ?> estimated cost
+            </p>
+        </div>
 
-    <?= sh_h($shipment['store_name']) ?>
-</p>
+        <?php if (!$items): ?>
 
-<p>
-    <strong>
-        Planned arrival:
-    </strong>
+            <div class="empty">
+                <strong>This shipment has no products yet.</strong>
+                <?php if (sh_can_add($shipment)): ?>
+                    <a href="add_item.php?shipment_id=<?= $id ?>">Add a product</a> from <?= sh_h($shipment['supplier_name']) ?>.
+                <?php endif; ?>
+            </div>
 
-    <?= sh_h($shipment['planned_date'] ?? 'Not set') ?>
-</p>
+        <?php else: ?>
 
-<p>
-    <strong>
-        Received date:
-    </strong>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th class="num">Planned</th>
+                            <th class="num">Received</th>
+                            <th class="num">Unit cost</th>
+                            <th class="num">Planned cost</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($items as $item): ?>
+                            <tr>
+                                <td class="cell-main"><?= sh_h($item['product_name']) ?></td>
+                                <td class="num"><?= number_format((int)$item['quantity_planned']) ?></td>
+                                <td class="num"><?= number_format((int)($item['quantity_received'] ?? 0)) ?></td>
+                                <td class="num"><?= sh_money($item['unit_cost']) ?></td>
+                                <td class="num"><?= sh_money($item['unit_cost'] === null ? null : (float)$item['unit_cost'] * (int)$item['quantity_planned']) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
 
-    <?= sh_h($shipment['received_date'] ?? '-') ?>
-</p>
+        <?php endif; ?>
 
-<p>
-    <strong>
-        Status:
-    </strong>
+    </section>
 
-    <?= sh_h($shipment['status']) ?>
-</p>
+    <aside class="panel">
+        <div class="panel__body">
+            <dl class="facts-list">
+                <div>
+                    <dt>Status</dt>
+                    <dd><?= sh_status_pill($shipment) ?></dd>
+                </div>
+                <div>
+                    <dt>Planned arrival</dt>
+                    <dd><?= $shipment['planned_date'] ? sh_h(nice_date($shipment['planned_date'])) : '<span class="muted">Not set</span>' ?></dd>
+                </div>
+                <?php if ($shipment['received_date'] !== null): ?>
+                    <div>
+                        <dt>Received</dt>
+                        <dd><?= sh_h(nice_date($shipment['received_date'], true)) ?></dd>
+                    </div>
+                <?php endif; ?>
+                <div>
+                    <dt>Destination</dt>
+                    <dd><?= sh_h($shipment['store_name']) ?></dd>
+                </div>
+                <div>
+                    <dt>Supplier</dt>
+                    <dd><?= sh_h($shipment['supplier_name']) ?></dd>
+                </div>
+                <div>
+                    <dt>Tracking number</dt>
+                    <dd><?= $shipment['tracking_number'] ? sh_h($shipment['tracking_number']) : '<span class="muted">None</span>' ?></dd>
+                </div>
+            </dl>
+        </div>
+    </aside>
 
-<p>
-    <strong>
-        Tracking number:
-    </strong>
-
-    <?= sh_h($shipment['tracking_number'] ?: '-') ?>
-</p>
-
-<?php if (sh_can_add($shipment)): ?>
-
-    <p>
-        <a href="add_item.php?shipment_id=<?= $id ?>">
-            Add Product
-        </a>
-
-    </p>
-
-<?php endif; ?>
-
-<?php if (sh_can_receive($shipment) && $items): ?>
-
-    <p>
-        <a href="receive.php?id=<?= $id ?>">
-            Receive Shipment
-        </a>
-
-    </p>
-
-<?php endif; ?>
-
-<h2>
-    Shipment Items
-</h2>
-
-<div class="panel table-wrap">
-    <table class="table">
-    <tr>
-        <th>
-            Product
-        </th>
-
-        <th>
-            Planned
-        </th>
-
-        <th>
-            Received
-        </th>
-
-        <th>
-            Unit Cost
-        </th>
-
-        <th>
-            Planned Cost
-        </th>
-
-    </tr>
-
-    <?php foreach ($items as $item): ?>
-
-        <tr>
-            <td>
-                <?= sh_h($item['product_name']) ?>
-            </td>
-
-            <td>
-                <?= sh_h($item['quantity_planned']) ?>
-            </td>
-
-            <td>
-                <?= sh_h($item['quantity_received'] ?? 0) ?>
-            </td>
-
-            <td>
-                <?= sh_money($item['unit_cost']) ?>
-            </td>
-
-            <td>
-                <?= sh_money($item['unit_cost'] === null ? null : (float)$item['unit_cost'] * (int)$item['quantity_planned']) ?>
-            </td>
-
-        </tr>
-
-    <?php endforeach; ?>
-
-    <?php if (!$items): ?>
-
-        <tr>
-            <td colspan="5">
-                No products added yet.
-            </td>
-
-        </tr>
-
-    <?php endif; ?>
-
-</table>
 </div>
-
-<p>
-    <a href="view.php">
-        Back to Shipments
-    </a>
-
-</p>
 
 <?php sh_footer(); ?>

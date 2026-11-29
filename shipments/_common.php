@@ -190,15 +190,31 @@ function sh_error(Throwable $e): string {
 
 }
 
-function sh_header(string $title): void {
+/** Status pill derived from received_date, matching the rest of the app. */
+function sh_status_pill(array $h): string {
+
+    $received = $h['received_date'] !== null;
+
+    return '<span class="pill pill--' . ($received ? 'received' : 'planned') . '">'
+        . ($received ? 'Received' : 'Planned') . '</span>';
+
+}
+
+/**
+ * Page header for shipment pages. $actions is trusted markup built by the
+ * caller (links with escaped values only).
+ */
+function sh_header(string $title, string $sub = '', string $actions = '', bool $crumb = true): void {
 
     render_header($title, "shipments");
     ?>
     <header class="page-head">
         <div>
-            <a class="crumb" href="view.php">Shipments</a>
+            <?php if ($crumb): ?><a class="crumb" href="view.php">Shipments</a><?php endif; ?>
             <h1><?= sh_h($title) ?></h1>
+            <?php if ($sub !== ''): ?><p class="page-head__sub"><?= sh_h($sub) ?></p><?php endif; ?>
         </div>
+        <?php if ($actions !== ''): ?><div class="page-head__actions"><?= $actions ?></div><?php endif; ?>
     </header>
     <div class="shipment-content stack">
     <?php
