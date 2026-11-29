@@ -76,105 +76,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 }
 
-sh_header('Create Shipment');
+sh_header(
+    'Plan shipment',
+    'Choose a supplier and destination, then add products on the next page. Planning does not change inventory.'
+);
 
 ?>
 
 <?php if ($message): ?>
-
-    <p class="flash flash--error" role="alert">
-        <?= sh_h($message) ?>
-    </p>
-
+    <div class="flash flash--error" role="alert"><?= sh_h($message) ?></div>
 <?php endif; ?>
 
 <?php if (!$stores || !$suppliers): ?>
 
-    <p>
-        No authorized stores or active suppliers are available.
-    </p>
+    <section class="panel">
+        <div class="empty">
+            <strong>No shipment can be planned right now.</strong>
+            You need at least one assigned store and one active supplier.
+        </div>
+    </section>
 
 <?php else: ?>
 
-    <form class="form panel panel__body" method="POST">
+    <form class="form-layout form-layout--single" method="POST">
         <?php sh_token(); ?>
-
-        <label>
-            Supplier:
-            <select class="select" name="supplier_id" required>
-                <option value="">
-                    Select Supplier
-                </option>
-
-                <?php foreach ($suppliers as $s): ?>
-
-                    <option value="<?= (int)$s['supplier_id'] ?>">
-                        <?= sh_h($s['supplier_name']) ?>
-                    </option>
-
-                <?php endforeach; ?>
-
-            </select>
-
-        </label>
-
-        <br><br>
-
-        <label>
-            Destination Store:
-            <select class="select" name="store_id" required>
-                <option value="">
-                    Select Store
-                </option>
-
-                <?php foreach ($stores as $s): ?>
-
-                    <option value="<?= (int)$s['store_id'] ?>" <?= count($stores) === 1 ? 'selected' : '' ?>>
-                        <?= sh_h($s['store_name']) ?>
-                    </option>
-
-                <?php endforeach; ?>
-
-            </select>
-
-        </label>
-
-        <br><br>
-
-        <label>
-            Planned Arrival Date:
-            <input
-                class="input"
-                type="date"
-                name="planned_date"
-                required
-            >
-        </label>
-
-        <br><br>
-
-        <label>
-            Tracking Number:
-            <input
-                class="input"
-                type="text"
-                name="tracking_number"
-                maxlength="100"
-            >
-        </label>
-
-        <br><br>
-
-        <button class="btn" type="submit">
-            Create Shipment
-        </button>
-
+        <section class="panel">
+            <div class="form panel__body">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="supplier_id">Supplier</label>
+                        <select class="select" id="supplier_id" name="supplier_id" required>
+                            <option value="">Choose a supplier</option>
+                            <?php foreach ($suppliers as $s): ?>
+                                <option value="<?= (int)$s['supplier_id'] ?>"><?= sh_h($s['supplier_name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="store_id">Destination store</label>
+                        <select class="select" id="store_id" name="store_id" required>
+                            <option value="">Choose a store</option>
+                            <?php foreach ($stores as $s): ?>
+                                <option value="<?= (int)$s['store_id'] ?>" <?= count($stores) === 1 ? 'selected' : '' ?>><?= sh_h($s['store_name']) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="planned_date">Planned arrival</label>
+                        <input class="input" type="date" id="planned_date" name="planned_date" required>
+                    </div>
+                    <div class="field">
+                        <label for="tracking_number">Tracking number <span class="optional">(optional)</span></label>
+                        <input class="input" type="text" id="tracking_number" name="tracking_number" maxlength="100">
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn" type="submit">Create shipment</button>
+                    <a class="btn btn--ghost" href="view.php">Cancel</a>
+                </div>
+            </div>
+        </section>
     </form>
 
 <?php endif; ?>
-
-<p>
-    Planning does not change inventory.
-</p>
 
 <?php sh_footer(); ?>

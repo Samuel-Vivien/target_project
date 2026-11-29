@@ -138,127 +138,87 @@ $shipment = sh_require($id);
 
 $items = sh_items($id);
 
-sh_header('Receive Shipment #' . $id);
+sh_header(
+    'Receive shipment #' . $id,
+    'From ' . $shipment['supplier_name'] . ' to ' . $shipment['store_name']
+);
 
 ?>
 
-<p>
-    <strong>
-        Supplier:
-    </strong>
-
-    <?= sh_h($shipment['supplier_name']) ?>
-</p>
-
-<p>
-    <strong>
-        Destination:
-    </strong>
-
-    <?= sh_h($shipment['store_name']) ?>
-</p>
-
-<p>
-    <strong>
-        Status:
-    </strong>
-
-    <?= sh_h($shipment['status']) ?>
-</p>
-
 <?php if ($message): ?>
-
-    <p class="flash flash--error" role="alert">
-        <?= sh_h($message) ?>
-    </p>
-
+    <div class="flash flash--error" role="alert"><?= sh_h($message) ?></div>
 <?php endif; ?>
 
 <?php if (!sh_can_receive($shipment)): ?>
 
-    <p>
-        This shipment is closed or cannot be received.
-    </p>
+    <section class="panel">
+        <div class="empty">
+            <strong>This shipment has already been received.</strong>
+            <a href="details.php?id=<?= $id ?>">Back to the shipment</a>.
+        </div>
+    </section>
 
 <?php elseif (!$items): ?>
 
-    <p>
-        Add shipment items before receiving.
-    </p>
+    <section class="panel">
+        <div class="empty">
+            <strong>This shipment has no products yet.</strong>
+            <a href="add_item.php?shipment_id=<?= $id ?>">Add a product</a> before receiving it.
+        </div>
+    </section>
 
 <?php else: ?>
 
-    <p>
-        Enter the actual quantities received. This is a one-time final receipt. Shortages are recorded, and the shipment is closed; additional deliveries require a separate shipment. Inventory increases only by the actual quantity received.
-    </p>
-
-    <form class="form panel panel__body" method="POST" onsubmit="return confirm('Finalize this shipment and update inventory?');">
+    <form method="POST" onsubmit="return confirm('Finalize this shipment and update inventory?');">
         <?php sh_token(); ?>
-
-        <div class="panel table-wrap">
-            <table class="table">
-            <tr>
-                <th>
-                    Product
-                </th>
-
-                <th>
-                    Planned
-                </th>
-
-                <th>
-                    Actual Received
-                </th>
-
-            </tr>
-
-            <?php foreach ($items as $item): ?>
-
-                <tr>
-                    <td>
-                        <?= sh_h($item['product_name']) ?>
-                    </td>
-
-                    <td>
-                        <?= (int)$item['quantity_planned'] ?>
-                    </td>
-
-                    <td>
-                        <input
-                            class="input"
-                            aria-label="Received quantity for <?= sh_h($item['product_name']) ?>"
-                            type="number"
-                            name="received[<?= (int)$item['shipment_item_id'] ?>]"
-                            min="0"
-                            max="<?= (int)$item['quantity_planned'] ?>"
-                            step="1"
-                            value="<?= (int)$item['quantity_planned'] ?>"
-                            required
-                        >
-                    </td>
-
-                </tr>
-
-            <?php endforeach; ?>
-
-        </table>
-        </div>
-
-        <br>
-
-        <button class="btn" type="submit">
-            Confirm Receipt
-        </button>
-
+        <section class="panel">
+            <div class="panel__head">
+                <h2>Units received</h2>
+                <p>Enter what actually arrived. Inventory grows by these amounts, and the shipment closes.</p>
+            </div>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            <th class="num">Planned</th>
+                            <th>Received</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($items as $item): ?>
+                            <tr>
+                                <td class="cell-main"><?= sh_h($item['product_name']) ?></td>
+                                <td class="num"><?= number_format((int)$item['quantity_planned']) ?></td>
+                                <td>
+                                    <input
+                                        class="input"
+                                        style="max-width:120px"
+                                        aria-label="Received quantity for <?= sh_h($item['product_name']) ?>"
+                                        type="number"
+                                        name="received[<?= (int)$item['shipment_item_id'] ?>]"
+                                        min="0"
+                                        max="<?= (int)$item['quantity_planned'] ?>"
+                                        step="1"
+                                        value="<?= (int)$item['quantity_planned'] ?>"
+                                        required
+                                    >
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="panel__body">
+                <p class="field__hint" style="margin:0 0 14px">This is a one-time final receipt. A shortage is recorded and the shipment still closes; anything delivered later needs a new shipment.</p>
+                <div class="form-actions">
+                    <button class="btn" type="submit">Confirm receipt</button>
+                    <a class="btn btn--ghost" href="details.php?id=<?= $id ?>">Cancel</a>
+                </div>
+            </div>
+        </section>
     </form>
 
 <?php endif; ?>
-
-<p>
-    <a href="details.php?id=<?= $id ?>">
-        Back to Shipment
-    </a>
-
-</p>
 
 <?php sh_footer(); ?>

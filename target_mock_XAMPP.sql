@@ -235,6 +235,14 @@ CREATE TABLE `shipment_items` (
   `unit_cost` decimal(10,2) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+--
+-- Dumping data for table `shipment_items`
+--
+
+INSERT INTO `shipment_items` (`shipment_item_id`, `shipment_id`, `product_id`, `quantity_planned`, `quantity_received`, `unit_cost`) VALUES
+(1, 1, 2, 24, 0, 2.25),
+(2, 2, 2, 36, 0, 2.25);
+
 -- --------------------------------------------------------
 
 --
@@ -493,7 +501,7 @@ ALTER TABLE `shipments`
 -- AUTO_INCREMENT for table `shipment_items`
 --
 ALTER TABLE `shipment_items`
-  MODIFY `shipment_item_id` int(11) NOT NULL AUTO_INCREMENT;
+  MODIFY `shipment_item_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
 
 --
 -- AUTO_INCREMENT for table `stores`

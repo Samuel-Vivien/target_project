@@ -115,7 +115,7 @@ $restock = $conn->query(
 )->fetch_all(MYSQLI_ASSOC);
 
 
-// Products none of the assigned stores carry.
+// Products none of the assigned stores carry (every store, for an admin).
 $unstocked = $conn->query(
     "SELECT products.product_name, categories.category_name
      FROM products
@@ -207,12 +207,17 @@ render_header("Inventory health report", "report-inventory");
 
     <section class="panel">
         <div class="panel__head">
-            <h2>Products no store carries</h2>
-            <p>In the catalog but not stocked anywhere</p>
+            <?php if ($allowAll === 1) { ?>
+                <h2>Products no store carries</h2>
+                <p>In the catalog but not stocked anywhere</p>
+            <?php } else { ?>
+                <h2>Products your stores don't carry</h2>
+                <p>In the catalog but not stocked at your assigned stores</p>
+            <?php } ?>
         </div>
 
         <?php if (!$unstocked) { ?>
-            <p class="empty">Every product is stocked at one or more stores.</p>
+            <p class="empty"><?php echo $allowAll === 1 ? "Every product is stocked at one or more stores." : "Every product is stocked at one or more of your stores."; ?></p>
         <?php } else { ?>
             <ul class="list">
                 <?php foreach ($unstocked as $row) { ?>

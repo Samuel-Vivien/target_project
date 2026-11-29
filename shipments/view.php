@@ -24,158 +24,84 @@ $rows = sh_rows(
     'iii', $allowAll, $allowedStore, $allowedDistrict
     );
 
-sh_header('Shipments');
+sh_header(
+    'Shipments',
+    'Deliveries planned from suppliers to your stores. Receiving one adds its units to store inventory.',
+    '<a class="btn" href="create.php">Plan shipment</a>',
+    false
+);
 
 ?>
 
-<p>
-    <a href="create.php">
-        Create New Shipment
-    </a>
-
-</p>
-
-<div class="panel table-wrap">
-    <table class="table">
-    <tr>
-        <th>
-            Shipment #
-        </th>
-
-        <th>
-            Supplier
-        </th>
-
-        <th>
-            Destination Store
-        </th>
-
-        <th>
-            Planned Arrival
-        </th>
-
-        <th>
-            Received Date
-        </th>
-
-        <th>
-            Status
-        </th>
-
-        <th>
-            Tracking Number
-        </th>
-
-        <th>
-            Products
-        </th>
-
-        <th>
-            Planned Units
-        </th>
-
-        <th>
-            Received Units
-        </th>
-
-        <th>
-            Estimated Cost
-        </th>
-
-        <th>
-            Actions
-        </th>
-
-    </tr>
-
-    <?php foreach ($rows as $row): ?>
-
-        <tr>
-            <td>
-                <?= sh_h($row['shipment_id']) ?>
-            </td>
-
-            <td>
-                <?= sh_h($row['supplier_name']) ?>
-            </td>
-
-            <td>
-                <?= sh_h($row['store_name']) ?>
-            </td>
-
-            <td>
-                <?= sh_h($row['planned_date'] ?? 'Not set') ?>
-            </td>
-
-            <td>
-                <?= sh_h($row['received_date'] ?? '-') ?>
-            </td>
-
-            <td>
-                <?= sh_h($row['status']) ?>
-            </td>
-
-            <td>
-                <?= sh_h($row['tracking_number'] ?: '-') ?>
-            </td>
-
-            <td>
-                <?= sh_h($row['item_count']) ?>
-            </td>
-
-            <td>
-                <?= sh_h($row['planned_units']) ?>
-            </td>
-
-            <td>
-                <?= sh_h($row['received_units']) ?>
-            </td>
-
-            <td>
-                <?= sh_money($row['estimated_cost']) ?>
-            </td>
-
-            <td>
-                <a href="details.php?id=<?= (int)$row['shipment_id'] ?>">
-                    View
-                </a>
-
-                <?php if (sh_can_add($row)): ?>
-
-                    |
-                    <a href="add_item.php?shipment_id=<?= (int)$row['shipment_id'] ?>">
-                        Add Product
-                    </a>
-
-                <?php endif; ?>
-
-                <?php if (sh_can_receive($row) && $row['item_count'] > 0): ?>
-
-                    |
-                    <a href="receive.php?id=<?= (int)$row['shipment_id'] ?>">
-                        Receive
-                    </a>
-
-                <?php endif; ?>
-
-            </td>
-
-        </tr>
-
-    <?php endforeach; ?>
+<section class="panel">
 
     <?php if (!$rows): ?>
 
-        <tr>
-            <td colspan="12">
-                No shipments found in your assigned stores.
-            </td>
+        <div class="empty">
+            <strong>No shipments yet for your stores.</strong>
+            <a href="create.php">Plan a shipment</a> from an active supplier.
+        </div>
 
-        </tr>
+    <?php else: ?>
+
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Shipment</th>
+                        <th>Supplier</th>
+                        <th>Destination</th>
+                        <th>Planned arrival</th>
+                        <th>Status</th>
+                        <th class="num">Units</th>
+                        <th class="num">Est. cost</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($rows as $row): ?>
+                        <tr>
+                            <td class="cell-main">
+                                <a href="details.php?id=<?= (int)$row['shipment_id'] ?>">#<?= (int)$row['shipment_id'] ?></a>
+                                <?php if ($row['tracking_number']): ?>
+                                    <span class="cell-sub"><?= sh_h($row['tracking_number']) ?></span>
+                                <?php endif; ?>
+                            </td>
+                            <td><?= sh_h($row['supplier_name']) ?></td>
+                            <td><?= sh_h($row['store_name']) ?></td>
+                            <td>
+                                <?= $row['planned_date'] ? sh_h(nice_date($row['planned_date'])) : '<span class="muted">Not set</span>' ?>
+                                <?php if ($row['received_date']): ?>
+                                    <span class="cell-sub">received <?= sh_h(nice_date($row['received_date'])) ?></span>
+                                <?php endif; ?>
+                            </td>
+                            <td><?= sh_status_pill($row) ?></td>
+                            <td class="num">
+                                <?= number_format((int)$row['planned_units']) ?>
+                                <span class="cell-sub">
+                                    <?php if ($row['received_date'] !== null): ?>
+                                        <?= number_format((int)$row['received_units']) ?> received
+                                    <?php else: ?>
+                                        <?= (int)$row['item_count'] ?> <?= (int)$row['item_count'] === 1 ? 'product' : 'products' ?>
+                                    <?php endif; ?>
+                                </span>
+                            </td>
+                            <td class="num"><?= sh_money($row['estimated_cost']) ?></td>
+                            <td class="tight">
+                                <?php if (sh_can_receive($row) && $row['item_count'] > 0): ?>
+                                    <a class="btn btn--small" href="receive.php?id=<?= (int)$row['shipment_id'] ?>">Receive</a>
+                                <?php else: ?>
+                                    <a class="btn btn--ghost btn--small" href="details.php?id=<?= (int)$row['shipment_id'] ?>">View</a>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
 
     <?php endif; ?>
 
-</table>
-</div>
+</section>
 
 <?php sh_footer(); ?>

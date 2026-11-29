@@ -7,7 +7,7 @@
     var tip = document.createElement("div");
     tip.className = "chart-tip";
     tip.setAttribute("role", "tooltip");
-    tip.hidden = true;
+    hide();
 
     var value = document.createElement("strong");
     var label = document.createElement("span");
@@ -20,6 +20,7 @@
         label.textContent = el.dataset.tipLabel || "";
         note.textContent = el.dataset.tipNote || "";
         tip.hidden = false;
+        tip.style.display = "";
 
         var box = tip.getBoundingClientRect();
         var left = Math.min(x + 14, window.innerWidth - box.width - 8);
@@ -31,8 +32,11 @@
         tip.style.top = top + "px";
     }
 
+    // Hide through both the attribute and an inline style, so the tooltip
+    // disappears even if an older cached stylesheet overrides [hidden].
     function hide() {
         tip.hidden = true;
+        tip.style.display = "none";
     }
 
     document.querySelectorAll("[data-tip-label]").forEach(function (el) {
@@ -48,4 +52,14 @@
     });
 
     window.addEventListener("scroll", hide, { passive: true });
+
+    // Safety net: hide whenever the pointer is over anything that isn't a
+    // chart mark, or leaves the window, in case a pointerleave is missed.
+    document.addEventListener("pointerover", function (event) {
+        var target = event.target;
+        if (!target.closest || !target.closest("[data-tip-label]")) {
+            hide();
+        }
+    });
+    document.documentElement.addEventListener("mouseleave", hide);
 })();

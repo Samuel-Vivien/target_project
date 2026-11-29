@@ -201,5 +201,5 @@ function chart_table(array $rows, callable $format, string $valueHeader): string
 /** Script tag for the shared chart tooltip. */
 function chart_script(): string
 {
-    return '<script src="' . e(app_url("js/charts.js")) . '" defer></script>';
+    return '<script src="' . e(asset_url("js/charts.js")) . '" defer></script>';
 }

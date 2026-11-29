@@ -185,7 +185,7 @@ render_header("Dashboard", "dashboard");
         <ul class="facts">
             <li><strong><?php echo number_format($totals["units"]); ?></strong> units on hand</li>
             <li><strong><?php echo money($totals["retail_value"]); ?></strong> at retail</li>
-            <li><strong><?php echo (int) $totals["restock_count"]; ?></strong> rows need restock</li>
+            <li><strong><?php echo (int) $totals["restock_count"]; ?></strong> <?php echo (int) $totals["restock_count"] === 1 ? "item needs" : "items need"; ?> restock</li>
             <li><strong><?php echo (int) $totals["inbound_count"]; ?></strong> shipments inbound</li>
         </ul>
     </div>
@@ -223,7 +223,7 @@ render_header("Dashboard", "dashboard");
                             $count = count($store["bins"]);
                             echo $count . ($count === 1 ? " product" : " products");
                             if ($store["attention"] > 0) {
-                                echo ", " . $store["attention"] . " need restock";
+                                echo ", " . $store["attention"] . ($store["attention"] === 1 ? " needs" : " need") . " restock";
                             }
                             ?>
                         </div>
