@@ -131,6 +131,19 @@ function app_url(string $path = ""): string
 }
 
 
+/**
+ * URL for a static file with its modification time appended, so browsers
+ * fetch the new copy after every change instead of reusing a cached one.
+ */
+function asset_url(string $path): string
+{
+    $file = __DIR__ . "/../" . ltrim($path, "/");
+    $version = is_file($file) ? filemtime($file) : 0;
+
+    return app_url($path) . "?v=" . $version;
+}
+
+
 /** Render a success or error banner when there is a message. */
 function render_flash(string $message, bool $ok): void
 {
@@ -189,7 +202,7 @@ function render_header(string $title, string $active = "", bool $guest = false):
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap">
-    <link rel="stylesheet" href="<?php echo e(app_url("css/style.css")); ?>">
+    <link rel="stylesheet" href="<?php echo e(asset_url("css/style.css")); ?>">
 </head>
 <body>
 
