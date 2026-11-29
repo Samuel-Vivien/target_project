@@ -91,7 +91,7 @@ $restock = $conn->query(
         SELECT shipments.store_id, shipment_items.product_id, SUM(shipment_items.quantity_planned) AS units
         FROM shipments
         JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
-        WHERE shipments.status IN ('Planned', 'Shipped') AND shipments.received_date IS NULL
+        WHERE shipments.received_date IS NULL
         GROUP BY shipments.store_id, shipment_items.product_id
      ) AS incoming
         ON incoming.store_id = inventory.store_id

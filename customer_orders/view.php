@@ -19,7 +19,9 @@ $sql = "
 
         orders.order_date,
         orders.status,
-        orders.total_amount,
+
+        -- Order total is derived from its line items (not stored).
+        COALESCE(SUM(order_items.quantity * order_items.unit_price), 0) AS total_amount,
 
         COALESCE(SUM(order_items.quantity), 0) AS units,
         GROUP_CONCAT(products.product_name ORDER BY products.product_name SEPARATOR ', ') AS items
@@ -47,8 +49,7 @@ $sql = "
         customers.last_name,
         stores.store_name,
         orders.order_date,
-        orders.status,
-        orders.total_amount
+        orders.status
 
     ORDER BY
         orders.order_date DESC

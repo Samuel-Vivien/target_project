@@ -107,8 +107,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         }
 
-        $stmt = sh_query("UPDATE shipments SET status = 'Received', received_date = NOW()
-            WHERE shipment_id = ? AND status IN ('Planned', 'Shipped') AND received_date IS NULL", 'i', $id);
+        $stmt = sh_query("UPDATE shipments SET received_date = NOW()
+            WHERE shipment_id = ? AND received_date IS NULL", 'i', $id);
 
         $changed = $stmt->affected_rows;
 

@@ -45,8 +45,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
 
             // The INSERT itself verifies the destination scope and active supplier.
-            $stmt = sh_query("INSERT INTO shipments (supplier_id, store_id, planned_date, status, tracking_number)
-                SELECT su.supplier_id, s.store_id, ?, 'Planned', ?
+            $stmt = sh_query("INSERT INTO shipments (supplier_id, store_id, planned_date, tracking_number)
+                SELECT su.supplier_id, s.store_id, ?, ?
                 FROM suppliers su CROSS JOIN stores s
                 WHERE su.supplier_id = ? AND su.active = 1 AND s.store_id = ?
                   AND (s.store_id = ? OR s.district_id = ?)",

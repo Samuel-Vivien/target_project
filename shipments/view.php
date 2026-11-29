@@ -8,7 +8,7 @@ require_once __DIR__ . '/_common.php';
 
 $rows = sh_rows(
     "SELECT h.shipment_id, su.supplier_name, s.store_name, h.planned_date,
-            h.received_date, h.status, h.tracking_number,
+            h.received_date, CASE WHEN h.received_date IS NULL THEN 'Planned' ELSE 'Received' END AS status, h.tracking_number,
             COUNT(si.shipment_item_id) AS item_count,
             COALESCE(SUM(si.quantity_planned), 0) AS planned_units,
             COALESCE(SUM(si.quantity_received), 0) AS received_units,
@@ -19,7 +19,7 @@ $rows = sh_rows(
      LEFT JOIN shipment_items si ON h.shipment_id = si.shipment_id
      WHERE s.store_id = ? OR s.district_id = ?
      GROUP BY h.shipment_id, su.supplier_name, s.store_name, h.planned_date,
-              h.received_date, h.status, h.tracking_number
+              h.received_date, h.tracking_number
      ORDER BY h.planned_date DESC, h.shipment_id DESC",
     'ii', $allowedStore, $allowedDistrict
     );

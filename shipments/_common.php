@@ -92,10 +92,10 @@ function sh_find(int $id, bool $lock = false): ?array {
     global $allowedStore, $allowedDistrict;
 
     // Scope is checked in SQL, before returning any shipment information.
-    $sql = 'SELECT h.*, su.supplier_name, s.store_name
+    $sql = "SELECT h.*, CASE WHEN h.received_date IS NULL THEN 'Planned' ELSE 'Received' END AS status, su.supplier_name, s.store_name
             FROM shipments h JOIN stores s ON h.store_id = s.store_id
             JOIN suppliers su ON h.supplier_id = su.supplier_id
-            WHERE h.shipment_id = ? AND (s.store_id = ? OR s.district_id = ?)';
+            WHERE h.shipment_id = ? AND (s.store_id = ? OR s.district_id = ?)";
 
     if ($lock) {
 
@@ -144,13 +144,13 @@ function sh_items(int $id, bool $lock = false): array {
 
 function sh_can_add(array $h): bool {
 
-    return $h['status'] === 'Planned' && $h['received_date'] === null;
+    return $h['received_date'] === null;
 
 }
 
 function sh_can_receive(array $h): bool {
 
-    return in_array($h['status'], ['Planned', 'Shipped'], true) && $h['received_date'] === null;
+    return $h['received_date'] === null;
 
 }
 

@@ -6,11 +6,11 @@
  * Including this file makes $conn available in the caller's scope.
  */
 
-// Connection settings for the local target_mock database.
+// Connection settings for the local targetprod database (imported from target_mock_XAMPP.sql).
 $host = "localhost";
 $username = "root";
 $password = "";
-$database = getenv("TARGET_DB_NAME") ?: "target_mock";
+$database = getenv("TARGET_DB_NAME") ?: "targetprod";
 
 /** @var mysqli $conn Shared connection for queries and transactions. */
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
@@ -23,5 +23,8 @@ try {
     http_response_code(503);
     exit("Database temporarily unavailable.");
 }
+
+// Drop the credentials so pages that include this file cannot reuse or echo them.
+unset($host, $username, $password, $database);
 
 ?>

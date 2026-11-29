@@ -17,8 +17,8 @@ $spendRows = $conn->query(
         suppliers.supplier_name,
         suppliers.active,
         COUNT(DISTINCT shipments.shipment_id) AS shipment_count,
-        COALESCE(SUM((CASE WHEN shipments.status = 'Received' THEN shipment_items.quantity_received ELSE shipment_items.quantity_planned END) * shipment_items.unit_cost), 0) AS spend,
-        COALESCE(SUM(CASE WHEN shipments.status = 'Received'
+        COALESCE(SUM((CASE WHEN shipments.received_date IS NOT NULL THEN shipment_items.quantity_received ELSE shipment_items.quantity_planned END) * shipment_items.unit_cost), 0) AS spend,
+        COALESCE(SUM(CASE WHEN shipments.received_date IS NOT NULL
                           THEN shipment_items.quantity_received * shipment_items.unit_cost END), 0) AS received_spend,
         COALESCE(SUM(shipment_items.quantity_planned), 0) AS units
      FROM suppliers

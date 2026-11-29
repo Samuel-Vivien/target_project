@@ -4,11 +4,14 @@ require_once "auth.php";
 
 $message = "";
 
+// Own variable: config/database.php defines $username for the DB connection.
+$loginName = "";
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     verify_csrf();
 
-    $username = trim(input_string($_POST, "username"));
+    $loginName = trim(input_string($_POST, "username"));
     $password = input_string($_POST, "password");
 
     $stmt = $conn->prepare(
@@ -22,7 +25,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
     $stmt->bind_param(
         "s",
-        $username
+        $loginName
     );
 
     $stmt->execute();
@@ -77,7 +80,7 @@ render_header("Manager login", "", true);
             <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
             <div class="field">
                 <label for="username">Username</label>
-                <input class="input" type="text" id="username" name="username" maxlength="100" autocomplete="username" value="<?php echo e($username ?? ''); ?>" required autofocus>
+                <input class="input" type="text" id="username" name="username" maxlength="100" autocomplete="username" placeholder="Username" value="<?php echo e($loginName); ?>" required autofocus>
             </div>
             <div class="field">
                 <label for="password">Password</label>

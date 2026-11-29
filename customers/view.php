@@ -16,12 +16,14 @@ $sql = "
         customers.email,
         customers.phone,
         customers.created_at,
-        COUNT(orders.order_id) AS order_count,
-        COALESCE(SUM(orders.total_amount), 0) AS lifetime_spend
+        COUNT(DISTINCT orders.order_id) AS order_count,
+        COALESCE(SUM(order_items.quantity * order_items.unit_price), 0) AS lifetime_spend
     FROM customers
     LEFT JOIN orders
         ON orders.customer_id = customers.customer_id
         AND " . store_scope_sql("orders.store_id") . "
+    LEFT JOIN order_items
+        ON order_items.order_id = orders.order_id
     GROUP BY
         customers.customer_id,
         customers.first_name,

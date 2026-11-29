@@ -4,8 +4,12 @@
  * Delete the product identified by GET id and redirect back to the list.
  *
  * This endpoint performs the deletion when requested; the list page asks
- * for confirmation first. Products on past orders or shipments are
- * protected by foreign keys, so the delete fails and the list says why.
+ * for confirmation first. The product's inventory rows and supplier prices
+ * are removed with it in one transaction. target_mock_XAMPP.sql also
+ * cascades these deletes; removing them here keeps the page working on a
+ * database imported before those cascades were added. Products on
+ * past orders or shipments are protected by foreign keys, so the delete
+ * fails, everything is rolled back, and the list says why.
  */
 
 require_once "../includes/bootstrap.php";
@@ -30,21 +34,33 @@ if (!isset($_POST["id"])) {
 $productId = input_id($_POST, "id");
 
 
-// Bind the requested ID so it is treated as data in the DELETE statement.
-$stmt = $conn->prepare(
-    "DELETE FROM products
-     WHERE product_id = ?"
-);
+$conn->begin_transaction();
 
-$stmt->bind_param(
-    "i",
-    $productId
-);
+$deleted = true;
 
+// Child rows first, then the product itself.
+foreach ([
+    "DELETE FROM inventory WHERE product_id = ?",
+    "DELETE FROM supplier_products WHERE product_id = ?",
+    "DELETE FROM products WHERE product_id = ?",
+] as $sql) {
 
-$deleted = try_execute($stmt);
+    // Bind the requested ID so it is treated as data in the DELETE statement.
+    $stmt = $conn->prepare($sql);
+    $stmt->bind_param("i", $productId);
+    $deleted = try_execute($stmt);
+    $stmt->close();
 
-$stmt->close();
+    if (!$deleted) {
+        break;
+    }
+}
+
+if ($deleted) {
+    $conn->commit();
+} else {
+    $conn->rollback();
+}
 
 
 // Redirect before any response body is emitted and stop further processing.

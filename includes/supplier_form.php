@@ -5,6 +5,8 @@
  *
  * A supplier is saved together with its price list (supplier_products):
  * one unit cost per product it sells. A blank cost means "doesn't sell it".
+ * Column sizes follow target_mock_XAMPP.sql (state is VARCHAR(50), so
+ * "Louisiana" and "LA" are both accepted).
  */
 
 
@@ -60,7 +62,7 @@ function read_supplier_post(): array
     } elseif ($supplier["email"] !== "" && !filter_var($supplier["email"], FILTER_VALIDATE_EMAIL)) {
         $error = "Enter an email in the form name@example.com, or leave it blank.";
     } elseif (mb_strlen($supplier["state"]) > 50) {
-        $error = "State must be 50 characters or fewer.";
+        $error = "Enter the state in 50 characters or fewer.";
     } else {
         foreach ($costs as $cost) {
             if ($cost !== "" && (!preg_match('/^\d{1,8}(\.\d{1,2})?$/D', $cost))) {
@@ -83,6 +85,10 @@ function read_supplier_post(): array
 
 /**
  * Insert or update a supplier and its price list in one transaction.
+ *
+ * Existing price-list rows are updated in place so their supplier_sku and
+ * lead_time_days are kept; rows whose cost was cleared are removed, while
+ * unpriced mappings (NULL unit_cost) are left alone.
  *
  * @param int|null $supplierId NULL to insert a new supplier.
  * @return int The supplier's ID.
@@ -144,34 +150,33 @@ function save_supplier(mysqli $conn, ?int $supplierId, array $supplier, array $c
             );
             $stmt->execute();
             $stmt->close();
-
         }
 
-        $stmt = $conn->prepare(
+        // Past shipments keep their own copied cost, so changing prices here
+        // does not rewrite shipment history.
+        $upsert = $conn->prepare(
             "INSERT INTO supplier_products (supplier_id, product_id, unit_cost)
              VALUES (?, ?, ?)
              ON DUPLICATE KEY UPDATE unit_cost = VALUES(unit_cost)"
         );
+        $remove = $conn->prepare(
+            "DELETE FROM supplier_products
+             WHERE supplier_id = ? AND product_id = ? AND unit_cost IS NOT NULL"
+        );
 
         foreach ($costs as $productId => $cost) {
             if ($cost === "") {
-                // Keep unpriced mappings, SKU, and lead time from the XAMPP schema.
-                // Clearing a known price still removes that product from the list.
-                $remove = $conn->prepare(
-                    "DELETE FROM supplier_products
-                     WHERE supplier_id = ? AND product_id = ? AND unit_cost IS NOT NULL"
-                );
                 $remove->bind_param("ii", $supplierId, $productId);
                 $remove->execute();
-                $remove->close();
                 continue;
             }
             $unitCost = (float) $cost;
-            $stmt->bind_param("iid", $supplierId, $productId, $unitCost);
-            $stmt->execute();
+            $upsert->bind_param("iid", $supplierId, $productId, $unitCost);
+            $upsert->execute();
         }
 
-        $stmt->close();
+        $upsert->close();
+        $remove->close();
 
         $conn->commit();
 

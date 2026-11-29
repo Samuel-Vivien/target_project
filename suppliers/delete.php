@@ -3,9 +3,12 @@
 /**
  * Delete the supplier identified by GET id and redirect back to the list.
  *
- * The edit page asks for confirmation first. Its price list goes with it
- * (removed explicitly in the same transaction). Suppliers referenced by shipments are protected by
- * a foreign key, so the delete fails and the list says why.
+ * The edit page asks for confirmation first. Its price list is removed with
+ * it in one transaction. target_mock_XAMPP.sql also cascades this delete;
+ * removing it here keeps the page working on a database imported before
+ * that cascade was added. Suppliers referenced by shipments are
+ * protected by a foreign key, so the delete fails, everything is rolled
+ * back, and the list says why.
  */
 
 require_once "../includes/bootstrap.php";
@@ -25,22 +28,28 @@ if (!isset($_POST["id"])) {
 
 $supplierId = input_id($_POST, "id");
 
-// The XAMPP foreign key restricts deletion; remove the price list explicitly.
 $conn->begin_transaction();
-try {
-    $stmt = $conn->prepare("DELETE FROM supplier_products WHERE supplier_id = ?");
+
+$deleted = true;
+
+foreach ([
+    "DELETE FROM supplier_products WHERE supplier_id = ?",
+    "DELETE FROM suppliers WHERE supplier_id = ?",
+] as $sql) {
+    $stmt = $conn->prepare($sql);
     $stmt->bind_param("i", $supplierId);
-    $stmt->execute();
+    $deleted = try_execute($stmt);
     $stmt->close();
-    $stmt = $conn->prepare("DELETE FROM suppliers WHERE supplier_id = ?");
-    $stmt->bind_param("i", $supplierId);
-    $stmt->execute();
-    $deleted = $stmt->affected_rows === 1;
-    $stmt->close();
+
+    if (!$deleted) {
+        break;
+    }
+}
+
+if ($deleted) {
     $conn->commit();
-} catch (mysqli_sql_exception $error) {
+} else {
     $conn->rollback();
-    $deleted = false;
 }
 
 header("Location: view.php?" . ($deleted ? "deleted=1" : "error=in_use"));

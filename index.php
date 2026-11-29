@@ -17,7 +17,7 @@ $totals = $conn->query(
         COALESCE(SUM(inventory.quantity), 0) AS units,
         COALESCE(SUM(inventory.quantity * products.price), 0) AS retail_value,
         COALESCE(SUM(inventory.quantity <= 5), 0) AS restock_count,
-        (SELECT COUNT(*) FROM shipments WHERE status IN ('Planned', 'Shipped') AND received_date IS NULL AND " . store_scope_sql("shipments.store_id") . ") AS inbound_count
+        (SELECT COUNT(*) FROM shipments WHERE received_date IS NULL AND " . store_scope_sql("shipments.store_id") . ") AS inbound_count
      FROM inventory
      JOIN products ON inventory.product_id = products.product_id
      WHERE " . store_scope_sql("inventory.store_id") . ""
@@ -33,12 +33,13 @@ $healthResult = $conn->query(
         stores.city,
         stores.state,
         inventory.quantity,
+        products.product_name,
         products.price
      FROM stores
      LEFT JOIN inventory ON inventory.store_id = stores.store_id
      LEFT JOIN products ON inventory.product_id = products.product_id
      WHERE " . store_scope_sql() . "
-     ORDER BY stores.store_name, inventory.quantity"
+     ORDER BY stores.store_name, inventory.quantity, products.product_name"
 );
 
 $storeHealth = [];
@@ -61,7 +62,14 @@ while ($row = $healthResult->fetch_assoc()) {
     if ($row["quantity"] !== null) {
         $qty = (int) $row["quantity"];
 
-        $storeHealth[$id]["bins"][] = stock_band($qty)[0];
+        [$band, $bandLabel] = stock_band($qty);
+
+        $storeHealth[$id]["bins"][] = [
+            "band" => $band,
+            "label" => $bandLabel,
+            "name" => $row["product_name"],
+            "qty" => $qty,
+        ];
         $storeHealth[$id]["units"] += $qty;
         $storeHealth[$id]["value"] += $qty * (float) $row["price"];
 
@@ -92,7 +100,7 @@ $restock = $conn->query(
             MIN(shipments.planned_date) AS next_date
         FROM shipments
         JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
-        WHERE shipments.status IN ('Planned', 'Shipped') AND shipments.received_date IS NULL AND " . store_scope_sql("shipments.store_id") . "
+        WHERE shipments.received_date IS NULL AND " . store_scope_sql("shipments.store_id") . "
         GROUP BY shipments.store_id, shipment_items.product_id
      ) AS incoming
         ON incoming.store_id = inventory.store_id
@@ -114,7 +122,7 @@ $inbound = $conn->query(
      JOIN suppliers ON shipments.supplier_id = suppliers.supplier_id
      JOIN stores ON shipments.store_id = stores.store_id
      LEFT JOIN shipment_items ON shipment_items.shipment_id = shipments.shipment_id
-     WHERE shipments.status IN ('Planned', 'Shipped') AND shipments.received_date IS NULL AND " . store_scope_sql("shipments.store_id") . "
+     WHERE shipments.received_date IS NULL AND " . store_scope_sql("shipments.store_id") . "
      GROUP BY shipments.shipment_id, shipments.planned_date, suppliers.supplier_name, stores.store_name
      ORDER BY shipments.planned_date
      LIMIT 6"
@@ -125,7 +133,9 @@ $orders = $conn->query(
     "SELECT
         orders.order_id,
         orders.order_date,
-        orders.total_amount,
+        (SELECT COALESCE(SUM(order_items.quantity * order_items.unit_price), 0)
+           FROM order_items
+          WHERE order_items.order_id = orders.order_id) AS total_amount,
         customers.first_name,
         customers.last_name,
         stores.store_name
@@ -219,11 +229,14 @@ render_header("Dashboard", "dashboard");
                         </div>
                     </div>
 
-                    <div class="bins" aria-hidden="true">
-                        <?php foreach ($store["bins"] as $i => $band) { ?>
-                            <span class="bin bin--<?php echo $band; ?>" style="--i:<?php echo $i; ?>"></span>
+                    <ul class="bins" aria-label="Stock by product at <?php echo e($store["name"]); ?>">
+                        <?php foreach ($store["bins"] as $i => $bin) { ?>
+                            <li class="bin bin--<?php echo $bin["band"]; ?>" style="--i:<?php echo $i; ?>" title="<?php echo e($bin["name"] . ": " . number_format($bin["qty"]) . " in stock (" . $bin["label"] . ")"); ?>">
+                                <span class="bin__name"><?php echo e($bin["name"]); ?></span>
+                                <span class="bin__qty"><?php echo number_format($bin["qty"]); ?><span class="visually-hidden"> in stock, <?php echo e(strtolower($bin["label"])); ?></span></span>
+                            </li>
                         <?php } ?>
-                    </div>
+                    </ul>
 
                     <div class="store-health__value">
                         <?php echo number_format($store["units"]); ?> units
