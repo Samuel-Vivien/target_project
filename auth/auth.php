@@ -78,8 +78,10 @@ function require_login(): array {
 
 
 /*
-Determine the manager's allowed scope.
-Zero represents an unused assignment.
+Determine the user's allowed scope as
+[store_id, district_id, all_stores].
+Zero represents an unused assignment; all_stores
+is 1 only for an admin, who can see every store.
 */
 function manager_scope(array $user): array {
 
@@ -89,6 +91,7 @@ function manager_scope(array $user): array {
 
         return [
             (int) $user["store_id"],
+            0,
             0
         ];
     }
@@ -99,8 +102,16 @@ function manager_scope(array $user): array {
 
         return [
             0,
-            (int) $user["district_id"]
+            (int) $user["district_id"],
+            0
         ];
+    }
+
+    if ($user["role"] === "admin"
+        && $user["store_id"] === null
+        && $user["district_id"] === null) {
+
+        return [0, 0, 1];
     }
 
     http_response_code(403);
@@ -119,7 +130,7 @@ function require_store_access(
 
     global $conn;
 
-    [$allowedStore, $allowedDistrict] =
+    [$allowedStore, $allowedDistrict, $allowAll] =
         manager_scope($user);
 
     $stmt = $conn->prepare(
@@ -127,14 +138,16 @@ function require_store_access(
          FROM stores
          WHERE store_id = ?
          AND (
-             store_id = ?
+             ? = 1
+             OR store_id = ?
              OR district_id = ?
          )"
     );
 
     $stmt->bind_param(
-        "iii",
+        "iiii",
         $storeId,
+        $allowAll,
         $allowedStore,
         $allowedDistrict
     );
