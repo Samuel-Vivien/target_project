@@ -24,4 +24,7 @@ try {
     exit("Database temporarily unavailable.");
 }
 
+// Drop the credentials so pages that include this file cannot reuse or echo them.
+unset($host, $username, $password, $database);
+
 ?>
