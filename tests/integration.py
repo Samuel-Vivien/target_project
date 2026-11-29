@@ -94,7 +94,7 @@ try:
         check(columns in indexes.splitlines(), "Missing unique item index: " + table)
     check(sql(f"SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='{DB}' AND TABLE_NAME='users'") == "2",
           "Manager assignment foreign keys missing")
-    check(sql("SELECT COUNT(*) FROM users", DB) == "5", "Manager sample accounts missing")
+    check(sql("SELECT COUNT(*) FROM users", DB) == "6", "Manager and admin sample accounts missing")
     print("PASS: standalone XAMPP import, transactional tables, unique item indexes, and manager accounts")
 
     hashed = subprocess.check_output([PHP, "-r", "echo password_hash('Integration-only-123!', PASSWORD_DEFAULT);"], text=True)
@@ -128,7 +128,7 @@ try:
             for page in pages:
                 status, headers, _ = guest.request(page)
                 check(status == 302 and headers["Location"] == "/auth/login.php", "Guest access: " + page)
-            for user in ["lafayette_manager", "southwest_manager", "southeast_manager"]:
+            for user in ["lafayette_manager", "southwest_manager", "southeast_manager", "admin"]:
                 client = Client(base)
                 client.login(user)
                 for page in pages:
@@ -136,9 +136,14 @@ try:
                         continue
                     check(client.request(page)[0] == 200, user + " cannot render " + page)
                 body = client.request("stores/view.php")[2]
-                check(("Target New Orleans" in body) == (user == "southeast_manager"), "District leakage")
-                check(("Target Baton Rouge" in body) == (user == "southwest_manager"), "Store leakage")
-            print("PASS: anonymous protection, login, all main pages, store and division scopes")
+                check(("Target New Orleans" in body) == (user in ("southeast_manager", "admin")), "District leakage")
+                check(("Target Baton Rouge" in body) == (user in ("southwest_manager", "admin")), "Store leakage")
+                if user == "admin":
+                    check("Target Lafayette" in body, "Admin cannot see every store")
+                    check(client.request("shipments/details.php?id=1")[0] == 200, "Admin cannot open a store's shipment")
+                    check(client.request("inventory/edit.php?id=1")[0] == 200, "Admin cannot edit a store's inventory")
+                    check("Admin (all stores)" in client.request("index.php")[2], "Admin role label missing")
+            print("PASS: anonymous protection, login, all main pages, store, division and admin scopes")
 
             sql("UPDATE shipments SET planned_date=NULL WHERE shipment_id=1", DB)
             division = Client(base)
@@ -185,7 +190,7 @@ try:
             })
             stored = sql("SELECT HEX(product_name) FROM products WHERE description='Literal quote test'", DB)
             check(stored == literal.encode().hex().upper(), "Bound text was altered or executed")
-            check(sql("SELECT COUNT(*) FROM users", DB) == "5", "Injection damaged users table")
+            check(sql("SELECT COUNT(*) FROM users", DB) == "6", "Injection damaged users table")
             print("PASS: SQL injection attempts in login, search, IDs, and prices; literal quotes preserved")
 
             check(manager.request("inventory/add.php", {"csrf_token": token, "store_id": 1, "product_id": 5, "quantity": 1})[0] == 403, "Cross-store inventory write")

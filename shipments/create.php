@@ -10,7 +10,7 @@ $message = '';
 
 $suppliers = sh_rows('SELECT supplier_id, supplier_name FROM suppliers WHERE active = 1 ORDER BY supplier_name');
 
-$stores = sh_rows('SELECT store_id, store_name FROM stores WHERE store_id = ? OR district_id = ? ORDER BY store_name', 'ii', $allowedStore, $allowedDistrict);
+$stores = sh_rows('SELECT store_id, store_name FROM stores WHERE ? = 1 OR store_id = ? OR district_id = ? ORDER BY store_name', 'iii', $allowAll, $allowedStore, $allowedDistrict);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -49,8 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 SELECT su.supplier_id, s.store_id, ?, ?
                 FROM suppliers su CROSS JOIN stores s
                 WHERE su.supplier_id = ? AND su.active = 1 AND s.store_id = ?
-                  AND (s.store_id = ? OR s.district_id = ?)",
-                'ssiiii', $date, $tracking, $supplierId, $storeId, $allowedStore, $allowedDistrict);
+                  AND (? = 1 OR s.store_id = ? OR s.district_id = ?)",
+                'ssiiiii', $date, $tracking, $supplierId, $storeId, $allowAll, $allowedStore, $allowedDistrict);
 
             $inserted = $stmt->affected_rows;
 

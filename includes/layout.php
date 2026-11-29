@@ -223,7 +223,7 @@ function render_header(string $title, string $active = "", bool $guest = false):
 
         <div class="account">
             <strong><?php echo e($user["username"]); ?></strong>
-            <span><?php echo $user["role"] === "store_manager" ? "Store manager" : "Division manager"; ?></span>
+            <span><?php echo ["store_manager" => "Store manager", "division_manager" => "Division manager", "admin" => "Admin (all stores)"][$user["role"]] ?? ""; ?></span>
             <form method="POST" action="<?php echo e(app_url("auth/logout.php")); ?>">
                 <input type="hidden" name="csrf_token" value="<?php echo e(csrf_token()); ?>">
                 <button class="btn btn--ghost btn--small" type="submit">Sign out</button>

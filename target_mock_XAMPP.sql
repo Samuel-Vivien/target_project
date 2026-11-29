@@ -318,7 +318,7 @@ CREATE TABLE `users` (
   `user_id` int(11) NOT NULL,
   `username` varchar(100) NOT NULL,
   `password_hash` varchar(255) NOT NULL,
-  `role` enum('store_manager','division_manager') NOT NULL,
+  `role` enum('store_manager','division_manager','admin') NOT NULL,
   `store_id` int(11) DEFAULT NULL,
   `district_id` int(11) DEFAULT NULL,
   `active` tinyint(1) NOT NULL DEFAULT 1,
@@ -334,7 +334,8 @@ INSERT INTO `users` (`user_id`, `username`, `password_hash`, `role`, `store_id`,
 (2, 'batonrouge_manager', '$2y$10$bVOVxm449C/GKe43UhFnp.ULOIUmmwAoOzfWdrQbb0IMLvBcKW6Gy', 'store_manager', 1, NULL, 1, '2026-11-28 15:19:55'),
 (3, 'neworleans_manager', '$2y$10$bnKB4hGK55abXLrjzBi5Te3Y2ZB0v51TVNuCpbeMjyaLb0E7rp7Q2', 'store_manager', 3, NULL, 1, '2026-11-28 15:20:11'),
 (4, 'southwest_manager', '$2y$10$oGXsTWfpSgQ6PGUz2lDa6.UxFV1StTngmFOJ33lmUTEpd6D.bRtYy', 'division_manager', NULL, 1, 1, '2026-11-28 15:20:29'),
-(5, 'southeast_manager', '$2y$10$GUtUtP7q0IZ7tkur9/EiAuc59P3RZ9oRfM.mjxeWiCbYx4xhs3.vu', 'division_manager', NULL, 2, 1, '2026-11-28 15:20:45');
+(5, 'southeast_manager', '$2y$10$GUtUtP7q0IZ7tkur9/EiAuc59P3RZ9oRfM.mjxeWiCbYx4xhs3.vu', 'division_manager', NULL, 2, 1, '2026-11-28 15:20:45'),
+(6, 'admin', '$2y$10$A1eyb.w8pAf5NmWL.kJ2wOULfKJa3YsQowC9a5MZxDOpHU8ude3KC', 'admin', NULL, NULL, 1, '2026-11-29 12:00:00');
 
 --
 -- Indexes for dumped tables

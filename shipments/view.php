@@ -17,11 +17,11 @@ $rows = sh_rows(
      FROM shipments h JOIN suppliers su ON h.supplier_id = su.supplier_id
      JOIN stores s ON h.store_id = s.store_id
      LEFT JOIN shipment_items si ON h.shipment_id = si.shipment_id
-     WHERE s.store_id = ? OR s.district_id = ?
+     WHERE ? = 1 OR s.store_id = ? OR s.district_id = ?
      GROUP BY h.shipment_id, su.supplier_name, s.store_name, h.planned_date,
               h.received_date, h.tracking_number
      ORDER BY h.planned_date DESC, h.shipment_id DESC",
-    'ii', $allowedStore, $allowedDistrict
+    'iii', $allowAll, $allowedStore, $allowedDistrict
     );
 
 sh_header('Shipments');

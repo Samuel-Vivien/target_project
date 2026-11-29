@@ -10,12 +10,14 @@ mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 $user = require_login();
 
-[$allowedStore, $allowedDistrict] = manager_scope($user);
+[$allowedStore, $allowedDistrict, $allowAll] = manager_scope($user);
 
 // Fail closed if an assignment is missing or invalid.
 if (($user['role'] === 'store_manager' && ($allowedStore <= 0 || $allowedDistrict !== 0)) ||
     ($user['role'] === 'division_manager' && ($allowedDistrict <= 0 || $allowedStore !== 0)) ||
-    !in_array($user['role'], ['store_manager', 'division_manager'], true)) {
+    ($user['role'] === 'admin' && ($allowAll !== 1 || $allowedStore !== 0 || $allowedDistrict !== 0)) ||
+    ($user['role'] !== 'admin' && $allowAll !== 0) ||
+    !in_array($user['role'], ['store_manager', 'division_manager', 'admin'], true)) {
 
     http_response_code(403);
 
@@ -89,13 +91,13 @@ function sh_rows(string $sql, string $types = '', ...$params): array {
 
 function sh_find(int $id, bool $lock = false): ?array {
 
-    global $allowedStore, $allowedDistrict;
+    global $allowedStore, $allowedDistrict, $allowAll;
 
     // Scope is checked in SQL, before returning any shipment information.
     $sql = "SELECT h.*, CASE WHEN h.received_date IS NULL THEN 'Planned' ELSE 'Received' END AS status, su.supplier_name, s.store_name
             FROM shipments h JOIN stores s ON h.store_id = s.store_id
             JOIN suppliers su ON h.supplier_id = su.supplier_id
-            WHERE h.shipment_id = ? AND (s.store_id = ? OR s.district_id = ?)";
+            WHERE h.shipment_id = ? AND (? = 1 OR s.store_id = ? OR s.district_id = ?)";
 
     if ($lock) {
 
@@ -103,7 +105,7 @@ function sh_find(int $id, bool $lock = false): ?array {
 
     }
 
-    $rows = sh_rows($sql, 'iii', $id, $allowedStore, $allowedDistrict);
+    $rows = sh_rows($sql, 'iiii', $id, $allowAll, $allowedStore, $allowedDistrict);
 
     return $rows[0] ?? null;
 
